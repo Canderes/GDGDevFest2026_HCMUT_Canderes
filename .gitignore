@@ -1,0 +1,47 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
+!.vscode/extensions.json
+
+# Environment & Secrets (NEVER commit keys or GCP credentials)
+.env
+.env.*
+!.env.example
+!frontend/.env.example
+*service-account*.json
+*credentials*.json
+*.pem
+*.key
+
+# Node / Next.js (Frontend M3)
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/coverage/
+frontend/.vercel/
+frontend/next-env.d.ts
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Python / FastAPI (Backend M0, M1, M2)
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+
+# Local Storage & Docker Data
+storage/
+*.db
+*.sqlite3

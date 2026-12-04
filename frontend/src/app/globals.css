@@ -1,0 +1,85 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    height: 100%;
+    background-color: #090e0b;
+    color: #f4f6f2;
+  }
+}
+
+/* Atmospheric Second Brain Background inspired by Vinora OS */
+.second-brain-bg {
+  background-color: #080d0a;
+  background-image:
+    radial-gradient(ellipse 65% 50% at 18% 12%, rgba(74, 124, 89, 0.34), transparent 62%),
+    radial-gradient(ellipse 55% 45% at 84% 20%, rgba(212, 179, 106, 0.16), transparent 60%),
+    radial-gradient(ellipse 60% 55% at 52% 88%, rgba(36, 74, 52, 0.32), transparent 65%),
+    linear-gradient(180deg, rgba(10, 16, 12, 0.88) 0%, rgba(7, 11, 8, 0.96) 100%);
+}
+
+/* Subtle topographic / neural grid overlay */
+.brain-grid-overlay {
+  background-size: 44px 44px;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+}
+
+/* Frosted Glass Cards */
+.glass-panel {
+  background: rgba(15, 22, 17, 0.64);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow:
+    0 12px 40px -12px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.glass-panel-hover {
+  transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.2s ease;
+}
+.glass-panel-hover:hover {
+  background: rgba(21, 31, 24, 0.74);
+  border-color: rgba(230, 200, 122, 0.28);
+}
+
+.glass-pill {
+  background: rgba(14, 21, 16, 0.72);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+/* Sleek dark scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(230, 200, 122, 0.35);
+}
+
+.react-flow__attribution {
+  display: none;
+}
+
+.react-flow__controls button {
+  background: rgba(15, 22, 17, 0.85) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  color: #e2e8f0 !important;
+}
+.react-flow__controls button:hover {
+  background: rgba(30, 44, 34, 0.95) !important;
+}
