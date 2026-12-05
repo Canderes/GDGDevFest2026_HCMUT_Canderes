@@ -19,14 +19,20 @@ MODULE_SCOPES = {
     "m0": (
         "AGENTS.md",
         "GEMINI.md",
+        "README.md",
         "SPECS.md",
         "CHECKPOINTS.md",
         ".agents/",
         ".github/",
         "docker-compose.yml",
+        "docker/",
+        "deploy/",
         ".env.example",
         "specs/00-shared-contracts.md",
         "specs/m0-core-infra/",
+        "backend/__init__.py",
+        "backend/Dockerfile",
+        "backend/.dockerignore",
         "backend/core/",
         "backend/db/",
         "backend/main.py",
@@ -90,7 +96,7 @@ def get_changed_files(base: str) -> list[str]:
 
     try:
         unstaged = subprocess.check_output(
-            ["git", "status", "--porcelain"],
+            ["git", "status", "--porcelain", "-uall"],
             stderr=subprocess.DEVNULL,
             text=True,
         )

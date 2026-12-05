@@ -4,14 +4,15 @@
 
 | ID | Hạng mục | Trạng thái | Commit / PR | Ghi chú |
 | :--- | :--- | :---: | :--- | :--- |
-| `M0-CP1` | Governance, `AGENTS.md`, `SPECS.md`, Rules, Skills, MCP | `DONE` | Initial setup | Đã khớp toàn bộ scope 6 Core + 5 Breakthrough |
-| `M0-CP2` | `docker-compose.yml` (`pgvector`) + Alembic 15 bảng + Seed | `TODO` | — | Ưu tiên cao nhất để mở khóa M1 & M2 |
-| `M0-CP3` | `VertexGateway` (Circuit Breaker + Fallback + \$5 Ledger + `MOCK_AI`) | `TODO` | — | Kèm unit test bắt buộc |
-| `M0-CP4` | Core FastAPI routes (`/health`, `/profile`, `/courses`) + Mount M1/M2 | `TODO` | — | Test tích hợp trên `localhost:8000` |
-| `M0-CP5` | PR Reviews & Integration Smoke Test + Golden Eval | `TODO` | — | Chạy trước ngày demo |
+| `M0-CP1` | Governance, `AGENTS.md`, `SPECS.md`, Rules, Skills, MCP | `DONE` | `f36cd5b` | Đã khớp toàn bộ scope 6 Core + 5 Breakthrough |
+| `M0-CP2` | `docker-compose.yml` (`pgvector`) + Alembic **18 nhóm bảng** + Seed HCMUT | `DONE` | `feat/m0-core-scaffold` | Đã thêm HNSW (`vector(768)`) + GIN (`immutable_unaccent`) + SQLite dual test |
+| `M0-CP3` | `VertexGateway` (Circuit Breaker + Fallback + \$5/người Ledger + `MOCK_AI`) | `DONE` | `feat/m0-core-scaffold` | Unit test pass: `MOCK_AI`, Circuit Breaker, no-400 fallback, \$3.50/\$4.50 caps |
+| `M0-CP4` | Core FastAPI (`CamelModel`, Auth, Profile, Courses, Calendar) + Extensible Stubs + Deploy Kit (`Dockerfile`, Cloud Shell & Cloudflare guide, CI) | `DONE` | `feat/m0-core-scaffold` | Auto-mount M1/M2 routers + `StubKnowledgeService` mở khóa song song |
+| `M0-CP5` | PR Reviews (M1/M2/M3) + Live Cloud Run/Cloudflare Deploy + Smoke Test & Golden Eval | `TODO` | — | Thực hiện sau khi M1/M2/M3 mở PR |
 
 ## 2. Notes về Lỗi & Bài học Kỹ thuật (Error & Fix Log)
 
 | Ngày | Mã lỗi / Triệu chứng | Nguyên nhân gốc | Cách khắc phục / Phòng ngừa |
 | :--- | :--- | :--- | :--- |
-| *(chưa phát sinh)* | — | — | — |
+| 2026-12-05 | `unaccent()` mặc định trong PostgreSQL không đánh dấu `IMMUTABLE` nên không dùng trực tiếp trong cột `GENERATED ALWAYS AS` | Hạn chế của PostgreSQL với dictionary `unaccent` | Tạo hàm wrapper `immutable_unaccent(text)` trong cả `docker/postgres/init.sql` và Alembic migration `0001_initial_schema.py` |
+| 2026-12-05 | Cần chạy unit test `pytest` nhanh trên CI / máy chưa bật Docker Postgres | Các kiểu Postgres (`JSONB`, `ARRAY`, `TSVECTOR`, `Vector`) không tồn tại trên SQLite | Dùng `.with_variant(JSON()/Text(), "sqlite")` trong `backend/db/models.py` — giữ 100% native PostgreSQL DDL ở Alembic nhưng chạy test SQLite async trong <1 giây |
