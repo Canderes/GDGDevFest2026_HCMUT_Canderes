@@ -171,41 +171,81 @@ describe("HTTP Study API Client — Contract v2 Alignment", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("filters oversized files into rejected[] and still submits valid files in batch (Contract v2.1)", async () => {
+  it("remaps server multipart rejected[].index back to original selection indices (PR #3 acceptance)", async () => {
+    // User selects [>15 MiB, 81-page PDF (duplicate name), valid PDF]
+    // Backend receives [81-page PDF (idx 0), valid PDF (idx 1)] and rejects idx 0.
     const fetchMock = vi.fn<typeof fetch>(async (input) => {
       expect(String(input)).toContain("/api/v1/courses/co2003/documents/batch");
-      return jsonResponse({
-        items: [
-          {
-            id: "doc-ok",
-            courseId: "co2003",
-            docType: "slides",
-            filename: "ok.pdf",
-            sha256Hash: "abc123",
-            pageCount: 12,
-            status: "UPLOADED",
-            failedStep: null,
-            errorMessage: null,
-            createdAt: "2026-12-05T00:00:00Z",
-          },
-        ],
-        rejected: [],
-      });
+      return jsonResponse(
+        {
+          items: [
+            {
+              id: "doc-ok",
+              courseId: "co2003",
+              docType: "slides",
+              filename: "ok.pdf",
+              sha256Hash: "abc123",
+              pageCount: 12,
+              status: "UPLOADED",
+              failedStep: null,
+              errorMessage: null,
+              createdAt: "2026-12-05T00:00:00Z",
+            },
+          ],
+          rejected: [
+            { index: 0, filename: "dup.pdf", code: "TOO_MANY_PAGES", reason: "Vượt giới hạn 80 trang" },
+          ],
+        },
+        202
+      );
     });
 
     const client = createHttpStudyService("http://localhost:8000", fetchMock);
     const result = await client.uploadDocumentBatch("co2003", [
-      { name: "ok.pdf", size: 2048 },
-      { name: "huge.pdf", size: MAX_UPLOAD_FILE_BYTES + 1 },
+      { name: "dup.pdf", size: MAX_UPLOAD_FILE_BYTES + 1 }, // original index 0 (client rejected)
+      { name: "dup.pdf", size: 4096 }, // original index 1 (server multipart index 0 -> remapped to 1!)
+      { name: "ok.pdf", size: 2048 }, // original index 2 (accepted)
     ]);
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(result.items).toHaveLength(1);
-    expect(result.rejected).toHaveLength(1);
-    expect(result.rejected[0]).toMatchObject({
-      index: 1,
-      filename: "huge.pdf",
-      code: "FILE_TOO_LARGE",
+    expect(result.rejected).toEqual([
+      { index: 0, filename: "dup.pdf", code: "FILE_TOO_LARGE", reason: "Vượt giới hạn 15MB/tệp" },
+      { index: 1, filename: "dup.pdf", code: "TOO_MANY_PAGES", reason: "Vượt giới hạn 80 trang" },
+    ]);
+  });
+
+  it("remaps error.details.rejected[].index when backend rejects all remaining files (422/503)", async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () =>
+      jsonResponse(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Không có tệp hợp lệ nào được tiếp nhận.",
+            details: {
+              rejected: [{ index: 0, filename: "dup.pdf", code: "TOO_MANY_PAGES", reason: "Vượt 80 trang" }],
+            },
+          },
+        },
+        422
+      )
+    );
+
+    const client = createHttpStudyService("http://localhost:8000", fetchMock);
+    await expect(
+      client.uploadDocumentBatch("co2003", [
+        { name: "dup.pdf", size: MAX_UPLOAD_FILE_BYTES + 1 },
+        { name: "dup.pdf", size: 4096 },
+      ])
+    ).rejects.toMatchObject({
+      status: 422,
+      code: "VALIDATION_ERROR",
+      details: {
+        rejected: [
+          { index: 0, filename: "dup.pdf", code: "FILE_TOO_LARGE" },
+          { index: 1, filename: "dup.pdf", code: "TOO_MANY_PAGES" },
+        ],
+      },
     });
   });
 });

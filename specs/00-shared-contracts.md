@@ -126,7 +126,7 @@
 
 ## 4. Hợp đồng REST API (`/api/v1/*`)
 
-> Chuẩn lỗi chung: `{"error": {"code": "VALIDATION_ERROR|BUDGET_EXCEEDED|NOT_FOUND|UNAUTHORIZED|UPSTREAM_AI_ERROR", "message": "...", "details": {...}}}`
+> Chuẩn lỗi chung: `{"error": {"code": "VALIDATION_ERROR|BUDGET_EXCEEDED|NOT_FOUND|UNAUTHORIZED|UPSTREAM_AI_ERROR|STORAGE_ERROR", "message": "...", "details": {...}}}`
 
 ### Nhóm M0 (Auth, Registration & Onboarding, Health, Profile, Courses, Calendar & Journals)
 - `POST /api/v1/auth/register` *(body: `{email, password, displayName, major?, academicYear?, targetGpa?, backgroundSummary?, initialJournalNote?}`)* → Tạo user + profile + tự ghi journal `onboarding_baseline` nếu có; trả `{accessToken, tokenType, onboardingCompleted, user}`.
@@ -158,8 +158,15 @@
     }
     ```
     *(Mã `code` chuẩn cho `rejected[]`: `FILE_TOO_LARGE | TOO_MANY_PAGES | INVALID_PDF | BUDGET_EXCEEDED | UPSTREAM_AI_ERROR | STORAGE_ERROR`.)*
-  - **Batch `1..10` file nhưng TẤT CẢ đều bị từ chối (`items` rỗng):** Trả envelope lỗi chuẩn kèm `details.rejected`: **`429 BUDGET_EXCEEDED`** (hết ngân sách AI), **`503 UPSTREAM_AI_ERROR`** (lỗi AI upstream), hoặc **`422 VALIDATION_ERROR`** (toàn bộ file lỗi/quá giới hạn).
-  - **Phía M3 Client:** Không chặn cả batch nếu chỉ có vài file vượt 15MB — lọc riêng file vượt 15MB vào `rejected` cục bộ (`index`, `filename`, `code: "FILE_TOO_LARGE"`, `reason`), vẫn gửi các file hợp lệ còn lại lên Backend rồi hợp nhất kết quả.
+  - **Batch `1..10` file nhưng TẤT CẢ đều bị từ chối (`items` rỗng):** Trả envelope lỗi chuẩn kèm toàn bộ danh sách file bị từ chối trong `error.details.rejected`, chọn HTTP status & `error.code` theo **thứ tự ưu tiên cố định (KHÔNG phụ thuộc thứ tự file trong batch)**:
+    1. Có ít nhất 1 `STORAGE_ERROR` → **`503 Service Unavailable`** (`error.code = "STORAGE_ERROR"`)
+    2. Không có `STORAGE_ERROR`, có ít nhất 1 `UPSTREAM_AI_ERROR` → **`503 Service Unavailable`** (`error.code = "UPSTREAM_AI_ERROR"`)
+    3. Không có 2 loại trên, có ít nhất 1 `BUDGET_EXCEEDED` → **`429 Too Many Requests`** (`error.code = "BUDGET_EXCEEDED"`)
+    4. Chỉ gồm lỗi đầu vào (`FILE_TOO_LARGE`, `TOO_MANY_PAGES`, `INVALID_PDF`) → **`422 Unprocessable Entity`** (`error.code = "VALIDATION_ERROR"`)
+    *(Nếu có >= 1 file hợp lệ hoặc trùng SHA-256, LUÔN trả **`202 Accepted`** kể cả các file còn lại có lỗi hạ tầng).*
+  - **Quy ước `rejected[].index` giữa M1 & M3 (Chốt từ PR #3):**
+    - **Backend (M1):** `rejected[].index` luôn là chỉ số **0-based theo đúng thứ tự danh sách `files` trong multipart request mà backend nhận được** (backend không đoán thứ tự UI).
+    - **Frontend (M3):** Khi lọc cục bộ file `> 15 MiB`, M3 giữ bảng ánh xạ `validOriginalIndices` từ vị trí trong request về vị trí gốc người dùng chọn, rồi ánh xạ ngược `index` của **cả `202.rejected` lẫn `error.details.rejected` (`422`/`429`/`503`)** về chỉ số gốc (không đối chiếu theo tên file để tránh nhầm file trùng tên). Nếu toàn bộ file bị loại cục bộ ở client thì không gửi request rỗng lên server.
 - `GET  /api/v1/courses/{course_id}/documents` / `POST .../documents/{doc_id}/retry`.
 - `POST /api/v1/courses/{course_id}/search` *(body: `{query, topK}`)* → Hybrid RRF Search.
 - `GET  /api/v1/courses/{course_id}/graph` → `nodes` (kèm `examWeight`, `isExamHotspot`, `masteryScore`, `heatmapColor`) & `edges`.

@@ -559,7 +559,11 @@ def build_core_router(loaded_modules: list[str]) -> APIRouter:
             stmt = stmt.where(LearningJournal.entry_type == entry_type)
         if mock_exam_id is not None:
             stmt = stmt.where(LearningJournal.mock_exam_id == mock_exam_id)
-        rows = (await session.execute(stmt.order_by(LearningJournal.created_at.desc()))).scalars().all()
+        rows = (
+            await session.execute(
+                stmt.order_by(LearningJournal.created_at.desc(), LearningJournal.id.desc())
+            )
+        ).scalars().all()
         return [_to_journal_schema(r) for r in rows]
 
     @router.post("/journals", response_model=JournalEntrySchema, status_code=201)
@@ -671,7 +675,12 @@ def build_core_router(loaded_modules: list[str]) -> APIRouter:
         )
         if course_id is not None:
             stmt = stmt.where(LearningJournal.course_id == course_id)
-        rows = (await session.execute(stmt.order_by(LearningJournal.created_at.asc()))).scalars().all()
+        # Shared deterministic ordering rule (matches record_exam_completion_journal: created_at, id)
+        rows = (
+            await session.execute(
+                stmt.order_by(LearningJournal.created_at.asc(), LearningJournal.id.asc())
+            )
+        ).scalars().all()
 
         scored = [r.score_snapshot for r in rows if r.score_snapshot is not None]
         confidences = [r.confidence_level for r in rows if r.confidence_level is not None]
