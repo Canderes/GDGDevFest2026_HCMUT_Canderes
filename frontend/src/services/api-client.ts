@@ -67,6 +67,9 @@ export function formatApiErrorMessage(err: unknown): string {
     if (err.status === 429 || err.code === "RATE_LIMITED") {
       return "Bạn đang gửi yêu cầu hơi nhanh. Vui lòng đợi vài giây rồi thử lại nhé.";
     }
+    if (err.code === "STORAGE_ERROR") {
+      return "Hệ thống lưu trữ tài liệu tạm thời gặp sự cố. Vui lòng thử tải lại sau ít phút.";
+    }
     if (err.status === 503 || err.code === "SERVICE_UNAVAILABLE" || err.code === "UPSTREAM_AI_ERROR") {
       return "Dịch vụ AI tạm thời quá tải. Vui lòng thử lại sau giây lát.";
     }
@@ -487,19 +490,22 @@ export function createHttpStudyService(
         );
       }
 
-      // Contract v2.1 (PR #2 M1): Filter oversized files individually instead of blocking the entire batch
+      // Contract v2.1 (PR #2 & PR #3): Filter oversized files individually, keep original-index map,
+      // and remap server multipart indices back to original selection indices for BOTH 202 and 422/429/503!
       const validFiles: UploadFileInput[] = [];
+      const validOriginalIndices: number[] = [];
       const clientRejected: BatchUploadResult["rejected"] = [];
-      files.forEach((f, index) => {
+      files.forEach((f, originalIndex) => {
         if (f.size > MAX_UPLOAD_FILE_BYTES) {
           clientRejected.push({
-            index,
+            index: originalIndex,
             filename: f.name,
             code: "FILE_TOO_LARGE",
             reason: "Vượt giới hạn 15MB/tệp",
           });
         } else {
           validFiles.push(f);
+          validOriginalIndices.push(originalIndex);
         }
       });
 
@@ -507,24 +513,56 @@ export function createHttpStudyService(
         return { items: [], rejected: clientRejected };
       }
 
+      const remapServerRejected = (
+        serverRejected: BatchUploadResult["rejected"] | undefined
+      ): BatchUploadResult["rejected"] => {
+        return (serverRejected ?? []).map((item) => {
+          const mappedIndex =
+            typeof item.index === "number" && item.index >= 0 && item.index < validOriginalIndices.length
+              ? validOriginalIndices[item.index]
+              : item.index;
+          return { ...item, index: mappedIndex };
+        });
+      };
+
+      const mergeAndSortRejected = (
+        serverRejected: BatchUploadResult["rejected"] | undefined
+      ): BatchUploadResult["rejected"] => {
+        return [...clientRejected, ...remapServerRejected(serverRejected)].sort(
+          (a, b) => (a.index ?? Number.MAX_SAFE_INTEGER) - (b.index ?? Number.MAX_SAFE_INTEGER)
+        );
+      };
+
       const form = new FormData();
       form.append("doc_type", docType);
       for (const file of validFiles) {
         appendFileToFormData(form, "files", file);
       }
 
-      const serverResult = await requestJson<BatchUploadResult>(
-        `/api/v1/courses/${encodeURIComponent(courseId)}/documents/batch`,
-        {
-          method: "POST",
-          body: form,
-        }
-      );
+      try {
+        const serverResult = await requestJson<BatchUploadResult>(
+          `/api/v1/courses/${encodeURIComponent(courseId)}/documents/batch`,
+          {
+            method: "POST",
+            body: form,
+          }
+        );
 
-      return {
-        items: serverResult.items,
-        rejected: [...clientRejected, ...(serverResult.rejected ?? [])],
-      };
+        return {
+          items: serverResult.items,
+          rejected: mergeAndSortRejected(serverResult.rejected),
+        };
+      } catch (err) {
+        if (err instanceof ApiClientError && err.details && Array.isArray(err.details.rejected)) {
+          const merged = mergeAndSortRejected(err.details.rejected as BatchUploadResult["rejected"]);
+          throw new ApiClientError(err.message, {
+            status: err.status,
+            code: err.code,
+            details: { ...err.details, rejected: merged },
+          });
+        }
+        throw err;
+      }
     },
 
     async retryDocument(courseId, docId) {

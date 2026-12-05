@@ -13,12 +13,29 @@ real behavioral context into LLM prompts without needing rigid style tags.
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from db.models import LearningJournal
+
+
+def _as_utc(dt: datetime) -> datetime:
+    """Normalize SQLite naive datetimes and Postgres tz-aware datetimes to UTC for safe comparison."""
+    return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
+
+
+def _next_monotonic_timestamp(prev_dt: datetime | None) -> datetime:
+    """Guarantee strictly increasing timestamp even on low-resolution OS clocks (e.g. Windows/SQLite)."""
+    now = datetime.now(timezone.utc)
+    if prev_dt is None:
+        return now
+    prev_utc = _as_utc(prev_dt)
+    if now <= prev_utc:
+        return prev_utc + timedelta(microseconds=1)
+    return now
 
 
 def _infer_confidence_from_score(score_10: float) -> int:
@@ -90,7 +107,14 @@ async def record_exam_completion_journal(
     )
     if course_id is not None:
         stmt = stmt.where(LearningJournal.course_id == course_id)
-    prev_entry = (await session.execute(stmt.order_by(LearningJournal.created_at.desc()).limit(1))).scalar_one_or_none()
+    else:
+        stmt = stmt.where(LearningJournal.course_id.is_(None))
+    # Shared deterministic ordering rule (matches GET /journals/exam-progress: created_at, id)
+    prev_entry = (
+        await session.execute(
+            stmt.order_by(LearningJournal.created_at.desc(), LearningJournal.id.desc()).limit(1)
+        )
+    ).scalar_one_or_none()
 
     normalized_score = round(max(0.0, min(10.0, score_10)), 2)
     score_delta: float | None = None
@@ -119,6 +143,7 @@ async def record_exam_completion_journal(
     else:
         focus_sentence = "Không phát hiện lỗ hổng kiến thức nổi bật trong đề này."
 
+    ts = _next_monotonic_timestamp(prev_entry.created_at if prev_entry is not None else None)
     entry = LearningJournal(
         user_id=user_id,
         course_id=course_id,
@@ -130,6 +155,8 @@ async def record_exam_completion_journal(
         confidence_level=_infer_confidence_from_score(normalized_score),
         mistake_tags_json=cleaned_topics,
         ai_insight=focus_sentence,
+        created_at=ts,
+        updated_at=ts,
     )
     session.add(entry)
     await session.flush()
@@ -179,7 +206,9 @@ async def get_user_journal_context_summary(
     if course_id is not None:
         stmt = stmt.where((LearningJournal.course_id == course_id) | (LearningJournal.course_id.is_(None)))
     rows = (
-        await session.execute(stmt.order_by(LearningJournal.created_at.desc()).limit(limit))
+        await session.execute(
+            stmt.order_by(LearningJournal.created_at.desc(), LearningJournal.id.desc()).limit(limit)
+        )
     ).scalars().all()
     if not rows:
         return "Chưa có lịch sử nhật ký học tập."

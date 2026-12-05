@@ -58,6 +58,7 @@ export const ApiErrorCodeSchema = z.enum([
   "BUDGET_EXCEEDED",
   "NOT_FOUND",
   "UPSTREAM_AI_ERROR",
+  "STORAGE_ERROR",
   "UNAUTHORIZED",
   "RATE_LIMITED",
   "SERVICE_UNAVAILABLE",

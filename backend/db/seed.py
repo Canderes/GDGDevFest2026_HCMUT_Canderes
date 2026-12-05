@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from uuid import UUID
 
@@ -148,6 +148,7 @@ async def seed_demo_data(session: AsyncSession) -> None:
         await session.execute(select(LearningJournal).where(LearningJournal.user_id == DEMO_USER_ID))
     ).scalars().first()
     if existing_journals is None:
+        now = datetime.now(timezone.utc)
         session.add_all(
             [
                 LearningJournal(
@@ -160,6 +161,8 @@ async def seed_demo_data(session: AsyncSession) -> None:
                         "đồng thời duy trì lịch tự học ổn định không dồn bài sát ngày thi."
                     ),
                     confidence_level=3,
+                    created_at=now - timedelta(days=3),
+                    updated_at=now - timedelta(days=3),
                 ),
                 LearningJournal(
                     user_id=DEMO_USER_ID,
@@ -170,6 +173,8 @@ async def seed_demo_data(session: AsyncSession) -> None:
                     score_snapshot=6.5,
                     confidence_level=3,
                     mistake_tags_json=["AVL_LR_RL", "time_management"],
+                    created_at=now - timedelta(days=2),
+                    updated_at=now - timedelta(days=2),
                 ),
                 LearningJournal(
                     user_id=DEMO_USER_ID,
@@ -180,6 +185,8 @@ async def seed_demo_data(session: AsyncSession) -> None:
                     score_snapshot=8.2,
                     confidence_level=4,
                     mistake_tags_json=["edge_case_delete"],
+                    created_at=now - timedelta(days=1),
+                    updated_at=now - timedelta(days=1),
                 ),
             ]
         )

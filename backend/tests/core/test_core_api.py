@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from pathlib import Path
+from uuid import UUID
 
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 
+from core.auth import DEMO_USER_ID
 from core.config import get_settings
 from core.contracts import (
     MAX_BATCH_UPLOAD_FILES,
@@ -19,7 +22,8 @@ from core.dependencies import reset_gateway
 from core.stubs import StubKnowledgeService
 from db.base import Base
 import db.models  # noqa: F401
-from db.seed import COURSE_DSA_ID, seed_demo_data
+from db.models import LearningJournal
+from db.seed import COURSE_CALC_ID, COURSE_DSA_ID, seed_demo_data
 from db.session import get_engine, get_session_factory, reset_engine
 from main import create_app
 
@@ -243,6 +247,95 @@ async def test_exam_journal_crud_and_progress_delta(client: AsyncClient) -> None
     assert auto_body["entry"]["entryType"] == "exam_reflection"
     assert "Tiến bộ +1.0 điểm" in auto_body["entry"]["contentMd"]
     assert auto_body["entry"]["mistakeTags"] == ["Hash Table Double Hashing"]
+
+    # Timeline latest & scoreDelta must stay 100% consistent with auto-exam
+    prog_after = await client.get(f"/api/v1/journals/exam-progress?courseId={COURSE_DSA_ID}")
+    assert prog_after.json()["latestScore"] == 9.2
+    assert prog_after.json()["previousScore"] == 8.2
+    assert prog_after.json()["scoreDelta"] == 1.0
+
+
+@pytest.mark.asyncio
+async def test_auto_journal_tie_timestamp_and_course_user_isolation(client: AsyncClient) -> None:
+    """Prove deterministic tie-breaking when two records share exact created_at + strict course/user isolation."""
+    fixed_ts = datetime(2026, 12, 4, 12, 0, 0, tzinfo=timezone.utc)
+    id_low = UUID("20000000-0000-4000-8000-000000000001")
+    id_high = UUID("20000000-0000-4000-8000-000000000009")
+
+    factory = get_session_factory()
+    async with factory() as session:
+        session.add_all(
+            [
+                LearningJournal(
+                    id=id_high,
+                    user_id=DEMO_USER_ID,
+                    course_id=COURSE_CALC_ID,
+                    entry_type="exam_reflection",
+                    title="MT1003 Tied Later ID",
+                    content_md="Score 7.5",
+                    score_snapshot=7.5,
+                    created_at=fixed_ts,
+                    updated_at=fixed_ts,
+                ),
+                LearningJournal(
+                    id=id_low,
+                    user_id=DEMO_USER_ID,
+                    course_id=COURSE_CALC_ID,
+                    entry_type="exam_reflection",
+                    title="MT1003 Tied Earlier ID",
+                    content_md="Score 5.0",
+                    score_snapshot=5.0,
+                    created_at=fixed_ts,
+                    updated_at=fixed_ts,
+                ),
+            ]
+        )
+        await session.commit()
+
+    # Both exam-progress and auto-exam must agree that id_high (7.5) is the latest under tie-breaker (created_at, id)
+    prog = (await client.get(f"/api/v1/journals/exam-progress?courseId={COURSE_CALC_ID}")).json()
+    assert prog["latestScore"] == 7.5
+    assert prog["previousScore"] == 5.0
+    assert prog["scoreDelta"] == 2.5
+
+    auto_calc = (
+        await client.post(
+            "/api/v1/journals/auto-exam",
+            json={
+                "courseId": str(COURSE_CALC_ID),
+                "examTitle": "MT1003 Next Attempt",
+                "score10": 8.5,
+                "correctCount": 17,
+                "totalCount": 20,
+                "weakTopics": [],
+            },
+        )
+    ).json()
+    assert auto_calc["scoreDelta"] == 1.0  # 8.5 - 7.5 (NOT mixed with CO2003!)
+
+    # Register another user -> their first CO2003 exam must have scoreDelta=None (no leak from DEMO_USER_ID)
+    other_reg = (
+        await client.post(
+            "/api/v1/auth/register",
+            json={"email": "other.sv@hcmut.edu.vn", "password": "pass123", "displayName": "Other SV"},
+        )
+    ).json()
+    other_headers = {"Authorization": f"Bearer {other_reg['accessToken']}"}
+    other_auto = (
+        await client.post(
+            "/api/v1/journals/auto-exam",
+            headers=other_headers,
+            json={
+                "courseId": str(COURSE_DSA_ID),
+                "examTitle": "Other SV First Attempt",
+                "score10": 7.0,
+                "correctCount": 7,
+                "totalCount": 10,
+                "weakTopics": [],
+            },
+        )
+    ).json()
+    assert other_auto["scoreDelta"] is None
 
 
 @pytest.mark.asyncio
