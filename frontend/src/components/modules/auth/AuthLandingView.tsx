@@ -40,8 +40,6 @@ export function AuthLandingView() {
   const [academicYear, setAcademicYear] = useState(2);
   const [targetGpa, setTargetGpa] = useState(3.6);
   const [backgroundSummary, setBackgroundSummary] = useState("");
-  const [initialJournalNote, setInitialJournalNote] = useState("");
-
   const [loading, setLoading] = useState(false);
 
   const handleLoginSubmit = (e: React.FormEvent) => {
@@ -67,7 +65,6 @@ export function AuthLandingView() {
         backgroundSummary:
           backgroundSummary.trim() ||
           `Sinh viên năm ${academicYear} ngành ${major}, mục tiêu GPA ${targetGpa.toFixed(1)}.`,
-        initialJournalNote: initialJournalNote.trim() || undefined,
       });
     } finally {
       setLoading(false);
@@ -350,17 +347,9 @@ export function AuthLandingView() {
                   />
                 </div>
 
-                <div>
-                  <label className="mb-1 block text-[11px] font-medium text-[#f4dfa1]">
-                    Nhật ký đầu tiên (Tùy chọn — giúp AI hiểu rõ bạn hơn ngay từ ngày đầu)
-                  </label>
-                  <textarea
-                    rows={2}
-                    placeholder="VD: Mình hay bị mất tập trung khi học lý thuyết dài, muốn theo dõi tiến độ qua từng lần làm đề..."
-                    value={initialJournalNote}
-                    onChange={(e) => setInitialJournalNote(e.target.value)}
-                    className="w-full rounded-xl border border-[#e6c87a]/25 bg-black/35 p-2.5 text-xs text-stone-100 placeholder:text-stone-500 focus:border-[#e6c87a]/55 focus:outline-none"
-                  />
+                <div className="rounded-xl border border-emerald-400/20 bg-emerald-950/25 px-3 py-2 text-[11px] text-emerald-200/90">
+                  Hệ thống sẽ <strong>tự động khởi tạo &amp; cập nhật Nhật ký học tập</strong> từ hồ sơ này và các buổi
+                  học / giải đề của bạn (không cần ghi thủ công).
                 </div>
 
                 <button

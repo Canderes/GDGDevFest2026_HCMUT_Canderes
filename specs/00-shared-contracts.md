@@ -110,6 +110,12 @@
 - `embed_texts(texts: list[str], *, task_type="RETRIEVAL_DOCUMENT", output_dim=768, user_id, module) -> list[list[float]]`
 - `get_budget_status() -> BudgetStatusSchema`
 
+- **Nhật ký Tự động (`backend/core/journal_service.py` — \$0 AI):**
+  - `record_onboarding_journal(...)` *(M0 tự gọi khi đăng ký/onboarding)*
+  - `record_exam_completion_journal(...)` *(M2 tự gọi khi nộp đề thi — tự tính `scoreDelta` & gom `weak_topics`)*
+  - `record_study_milestone_journal(...)` *(M2 tự gọi khi xong quiz Workspace hoặc xong task kế hoạch)*
+  - `get_user_journal_context_summary(session, user_id, course_id)` *(M2 dùng để nạp ngữ cảnh người dùng thay cho style tags)*
+
 ### M1 — `KnowledgeService` (`backend/modules/knowledge/service.py` theo `KnowledgeServiceProtocol`)
 - `hybrid_search(course_id: UUID, query: str, top_k: int = 6) -> list[SearchChunkDTO]`
 - `get_course_graph(course_id: UUID, user_id: UUID | None = None) -> GraphDTO`
@@ -132,9 +138,9 @@
 - `GET  /api/v1/courses` / `POST /api/v1/courses` → Liệt kê / tạo môn học (`semester`, `examDate`).
 - `GET  /api/v1/calendar/events` / `POST /api/v1/calendar/events` / `PATCH /api/v1/calendar/events/{event_id}` / `DELETE /api/v1/calendar/events/{event_id}` → **CRUD lịch & sự kiện độc lập trên DB cục bộ**.
 - `POST /api/v1/calendar/google/sync` *(body: `{accessToken?, calendarId?}`)* → Hook đồng bộ 2 chiều Google Calendar (nếu chưa cấu hình Google OAuth thì trả trạng thái `standalone_local` an toàn, không báo lỗi sập app).
-- `GET  /api/v1/journals` *(query: `courseId?`, `entryType?`, `mockExamId?`)* → Danh sách nhật ký học tập & giải đề.
-- `POST /api/v1/journals` / `PATCH /api/v1/journals/{journal_id}` / `DELETE /api/v1/journals/{journal_id}` → Tạo/sửa/xóa mục Journal (`exam_reflection | study_reflection | onboarding_baseline | milestone`).
-- `GET  /api/v1/journals/exam-progress` *(query: `courseId?`)* → Tổng hợp tiến độ giải đề (danh sách điểm theo thời gian, `latestScore`, `previousScore`, `scoreDelta`, `avgConfidence`, `totalAttempts`) để hiển thị sự tiến bộ ở Tab 4 Exam Studio.
+- `GET  /api/v1/journals` *(query: `courseId?`, `entryType?`, `mockExamId?`)* → Danh sách nhật ký học tập & giải đề (**tự động ghi nhận** bởi hệ thống, sinh viên không cần viết thủ công).
+- `POST /api/v1/journals/auto-exam` *(hook tự động tạo Exam Journal kèm `scoreDelta`)* & `GET /api/v1/journals/exam-progress` *(query: `courseId?`)* → Tổng hợp tiến độ giải đề (`latestScore`, `previousScore`, `scoreDelta`, `averageConfidence`, `timeline`).
+- `POST /api/v1/journals` / `PATCH /api/v1/journals/{journal_id}` / `DELETE /api/v1/journals/{journal_id}` → API quản trị/mở rộng (không bắt buộc ghi thủ công trên UI).
 
 ### Nhóm M1 (Database, Upload Lẻ & Batch Khóa Cứng, Hybrid Search, Graph & Exam DNA)
 - **Giới hạn thống nhất FE & BE (Chốt từ PR #2):**

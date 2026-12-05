@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { BookMarked, GraduationCap, Plus, Save, Trash2 } from "lucide-react";
+import React, { useEffect, useMemo, useState } from "react";
+import { BookMarked, GraduationCap, Save, Sparkles, TrendingUp } from "lucide-react";
 import { JournalEntryType, UserProfile } from "@/contracts/api";
 import { useWorkspace } from "@/store/workspace-store";
 
@@ -15,27 +15,36 @@ const MAJORS = [
 ];
 
 const JOURNAL_TYPE_LABEL: Record<JournalEntryType, { label: string; cls: string }> = {
-  onboarding_baseline: { label: "Mục tiêu ban đầu", cls: "bg-[#e6c87a]/20 text-[#f4dfa1]" },
-  exam_reflection: { label: "Nhật ký Giải đề", cls: "bg-emerald-500/20 text-emerald-200" },
-  study_reflection: { label: "Nhật ký Học tập", cls: "bg-sky-500/20 text-sky-200" },
-  milestone: { label: "Cột mốc tiến bộ", cls: "bg-purple-500/20 text-purple-200" },
+  onboarding_baseline: { label: "Khởi tạo hồ sơ", cls: "bg-[#e6c87a]/20 text-[#f4dfa1]" },
+  exam_reflection: { label: "Tự động • Giải đề", cls: "bg-emerald-500/20 text-emerald-200" },
+  study_reflection: { label: "Tự động • Bài học", cls: "bg-sky-500/20 text-sky-200" },
+  milestone: { label: "Tự động • Cột mốc", cls: "bg-purple-500/20 text-purple-200" },
 };
 
 export function ProfileConfigView() {
-  const { profile, updateProfileState, journals, addJournalEntry, deleteJournalEntry, courses } = useWorkspace();
+  const { profile, updateProfileState, journals, courses } = useWorkspace();
   const [form, setForm] = useState<UserProfile | null>(profile);
   const [saving, setSaving] = useState(false);
-
-  // New Journal Entry Form
-  const [journalTitle, setJournalTitle] = useState("");
-  const [journalContent, setJournalContent] = useState("");
-  const [journalType, setJournalType] = useState<JournalEntryType>("study_reflection");
-  const [journalCourseId, setJournalCourseId] = useState<string>("");
-  const [addingJournal, setAddingJournal] = useState(false);
 
   useEffect(() => {
     setForm(profile);
   }, [profile]);
+
+  const stats = useMemo(() => {
+    const examEntries = journals
+      .filter((j) => j.entryType === "exam_reflection" && typeof j.scoreSnapshot === "number")
+      .slice()
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    const latest = examEntries.length ? examEntries[examEntries.length - 1].scoreSnapshot ?? null : null;
+    const prev = examEntries.length >= 2 ? examEntries[examEntries.length - 2].scoreSnapshot ?? null : null;
+    const delta = latest !== null && prev !== null ? Number((latest - prev).toFixed(1)) : null;
+    return {
+      totalEntries: journals.length,
+      examCount: examEntries.length,
+      latest,
+      delta,
+    };
+  }, [journals]);
 
   if (!form) return null;
 
@@ -46,24 +55,6 @@ export function ProfileConfigView() {
       await updateProfileState(form);
     } finally {
       setSaving(false);
-    }
-  };
-
-  const handleAddJournal = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!journalTitle.trim() || !journalContent.trim()) return;
-    setAddingJournal(true);
-    try {
-      await addJournalEntry({
-        courseId: journalCourseId || null,
-        entryType: journalType,
-        title: journalTitle.trim(),
-        contentMd: journalContent.trim(),
-      });
-      setJournalTitle("");
-      setJournalContent("");
-    } finally {
-      setAddingJournal(false);
     }
   };
 
@@ -79,7 +70,7 @@ export function ProfileConfigView() {
             <div>
               <h2 className="text-base font-bold text-stone-100">Hồ sơ &amp; Ngữ cảnh Chung</h2>
               <p className="text-xs text-stone-400">
-                Second Brain hiểu bạn qua mục tiêu thực tế và nhật ký học tập — không cần gán tag phong cách cứng
+                Second Brain hiểu bạn qua mục tiêu thực tế và nhật ký tiến bộ tự động — không dùng tag phong cách cứng
               </p>
             </div>
           </div>
@@ -174,77 +165,61 @@ export function ProfileConfigView() {
           </button>
         </form>
 
-        {/* RIGHT (6 cols): User Learning Journal (Helps Second Brain understand the student over time) */}
+        {/* RIGHT (6 cols): Fully Automatic Learning & Progress Journal */}
         <div className="glass-panel flex flex-col rounded-3xl p-6 lg:col-span-6">
-          <div className="flex items-center gap-3 border-b border-white/10 pb-4">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-300">
-              <BookMarked className="h-5 w-5" />
+          <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-4">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-300">
+                <BookMarked className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-stone-100">Nhật ký Học tập Tự động</h2>
+                <p className="text-xs text-stone-400">
+                  Tự động ghi nhận sau mỗi phiên học, quiz Workspace &amp; bài giải đề — không cần viết tay
+                </p>
+              </div>
             </div>
-            <div>
-              <h2 className="text-base font-bold text-stone-100">Nhật ký Học tập (Learning Journal)</h2>
-              <p className="text-xs text-stone-400">
-                Ghi lại cảm nhận, điểm vướng mắc &amp; tiến bộ để Second Brain ngày càng hiểu bạn hơn
-              </p>
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2.5 py-1 text-[10px] font-bold text-emerald-200">
+              <Sparkles className="h-3 w-3" /> Auto-Sync
+            </span>
+          </div>
+
+          {/* Automatic Progress KPI Strip */}
+          <div className="mt-4 grid grid-cols-3 gap-2.5">
+            <div className="rounded-2xl border border-white/10 bg-black/25 p-3 text-center">
+              <div className="text-[10px] text-stone-400">Mốc đã ghi</div>
+              <div className="mt-0.5 font-mono text-base font-bold text-stone-100">{stats.totalEntries}</div>
+            </div>
+            <div className="rounded-2xl border border-white/10 bg-black/25 p-3 text-center">
+              <div className="text-[10px] text-stone-400">Đề đã giải</div>
+              <div className="mt-0.5 font-mono text-base font-bold text-[#e6c87a]">{stats.examCount}</div>
+            </div>
+            <div className="rounded-2xl border border-white/10 bg-black/25 p-3 text-center">
+              <div className="text-[10px] text-stone-400">Xu hướng điểm</div>
+              <div
+                className={`mt-0.5 flex items-center justify-center gap-1 font-mono text-sm font-bold ${
+                  stats.delta !== null && stats.delta >= 0 ? "text-emerald-300" : "text-stone-200"
+                }`}
+              >
+                <TrendingUp className="h-3.5 w-3.5" />
+                <span>
+                  {stats.delta !== null
+                    ? stats.delta >= 0
+                      ? `+${stats.delta}`
+                      : `${stats.delta}`
+                    : stats.latest !== null
+                      ? `${stats.latest}/10`
+                      : "—"}
+                </span>
+              </div>
             </div>
           </div>
 
-          {/* Quick Journal Composer */}
-          <form onSubmit={handleAddJournal} className="mt-4 space-y-2.5 rounded-2xl border border-white/10 bg-black/25 p-3.5">
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <select
-                value={journalType}
-                onChange={(e) => setJournalType(e.target.value as JournalEntryType)}
-                className="rounded-xl border border-white/10 bg-black/40 px-2.5 py-2 text-[11px] text-stone-200 focus:border-[#e6c87a]/50 focus:outline-none"
-              >
-                <option value="study_reflection" className="bg-[#121914]">Nhật ký Học tập</option>
-                <option value="milestone" className="bg-[#121914]">Cột mốc tiến bộ</option>
-                <option value="onboarding_baseline" className="bg-[#121914]">Mục tiêu cá nhân</option>
-              </select>
-              <select
-                value={journalCourseId}
-                onChange={(e) => setJournalCourseId(e.target.value)}
-                className="rounded-xl border border-white/10 bg-black/40 px-2.5 py-2 text-[11px] text-stone-200 focus:border-[#e6c87a]/50 focus:outline-none"
-              >
-                <option value="" className="bg-[#121914]">Chung toàn học kỳ</option>
-                {courses.map((c) => (
-                  <option key={c.id} value={c.id} className="bg-[#121914]">
-                    {c.code} — {c.title}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <input
-              type="text"
-              required
-              placeholder="Tiêu đề ngắn (VD: Đã thông suốt phép quay cây AVL hôm nay)..."
-              value={journalTitle}
-              onChange={(e) => setJournalTitle(e.target.value)}
-              className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-xs text-stone-100 placeholder:text-stone-500 focus:border-[#e6c87a]/50 focus:outline-none"
-            />
-            <textarea
-              rows={2}
-              required
-              placeholder="Bạn thấy mình tiến bộ ở đâu, còn kẹt phần nào hay muốn AI điều chỉnh gì..."
-              value={journalContent}
-              onChange={(e) => setJournalContent(e.target.value)}
-              className="w-full rounded-xl border border-white/10 bg-black/40 p-2.5 text-xs text-stone-100 placeholder:text-stone-500 focus:border-[#e6c87a]/50 focus:outline-none"
-            />
-            <button
-              type="submit"
-              disabled={addingJournal}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#e6c87a]/20 px-3.5 py-2 text-xs font-bold text-[#f4dfa1] transition hover:bg-[#e6c87a] hover:text-[#131912]"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>{addingJournal ? "Đang lưu..." : "Ghi vào Nhật ký"}</span>
-            </button>
-          </form>
-
-          {/* Journal History Timeline */}
-          <div className="mt-4 max-h-[380px] flex-1 space-y-2.5 overflow-y-auto pr-1">
+          {/* Auto-Generated Journal History Timeline */}
+          <div className="mt-4 max-h-[430px] flex-1 space-y-2.5 overflow-y-auto pr-1">
             {journals.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-white/10 p-6 text-center text-xs text-stone-500">
-                Chưa có dòng nhật ký nào. Hãy viết ghi chú đầu tiên ở trên!
+                Hệ thống sẽ tự động tạo dòng nhật ký đầu tiên khi bạn hoàn thành bài học hoặc giải đề thi.
               </div>
             ) : (
               journals.map((item) => {
@@ -255,7 +230,7 @@ export function ProfileConfigView() {
                     key={item.id}
                     className="rounded-2xl border border-white/10 bg-black/25 p-3.5 transition hover:border-white/20"
                   >
-                    <div className="flex items-start justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${badge.cls}`}>
                           {badge.label}
@@ -271,20 +246,24 @@ export function ProfileConfigView() {
                           </span>
                         )}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => deleteJournalEntry(item.id)}
-                        title="Xóa mục nhật ký"
-                        className="text-stone-500 transition hover:text-rose-300"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                      <span className="text-[10px] text-stone-500">
+                        {new Date(item.createdAt).toLocaleDateString("vi-VN")}
+                      </span>
                     </div>
                     <h3 className="mt-1.5 text-xs font-bold text-stone-100">{item.title}</h3>
                     <p className="mt-1 text-[11px] leading-relaxed text-stone-300">{item.contentMd}</p>
-                    <div className="mt-2 text-[10px] text-stone-500">
-                      {new Date(item.createdAt).toLocaleDateString("vi-VN")}
-                    </div>
+                    {item.mistakeTags.length > 0 && (
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {item.mistakeTags.map((tag, idx) => (
+                          <span
+                            key={idx}
+                            className="rounded-md bg-rose-500/15 px-2 py-0.5 text-[10px] font-medium text-rose-200"
+                          >
+                            Cần củng cố: {tag}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 );
               })

@@ -36,8 +36,14 @@ from core.auth import (
 )
 from core.config import get_settings
 from core.dependencies import get_db, get_gateway
+from core.journal_service import (
+    record_exam_completion_journal,
+    record_onboarding_journal,
+)
 from core.schemas import (
     AppError,
+    AutoExamJournalRequest,
+    AutoExamJournalResponse,
     CalendarEventCreateRequest,
     CalendarEventSchema,
     CalendarEventUpdateRequest,
@@ -200,15 +206,14 @@ def build_core_router(loaded_modules: list[str]) -> APIRouter:
         )
         session.add(profile)
 
-        if body.initial_journal_note and body.initial_journal_note.strip():
-            session.add(
-                LearningJournal(
-                    user_id=user.id,
-                    entry_type="onboarding_baseline",
-                    title="Nhật ký khởi đầu & Mục tiêu cá nhân",
-                    content_md=body.initial_journal_note.strip(),
-                )
-            )
+        await record_onboarding_journal(
+            session,
+            user_id=user.id,
+            major=profile.major,
+            academic_year=profile.academic_year,
+            target_gpa=float(profile.target_gpa),
+            background_summary=body.background_summary or body.initial_journal_note or "",
+        )
 
         await session.commit()
         await session.refresh(user)
@@ -346,15 +351,14 @@ def build_core_router(loaded_modules: list[str]) -> APIRouter:
             profile.semantic_context_json = body.semantic_context
         profile.updated_at = datetime.now(timezone.utc)
 
-        if body.initial_journal_note and body.initial_journal_note.strip():
-            session.add(
-                LearningJournal(
-                    user_id=user.id,
-                    entry_type="onboarding_baseline",
-                    title="Định hướng học tập ban đầu",
-                    content_md=body.initial_journal_note.strip(),
-                )
-            )
+        await record_onboarding_journal(
+            session,
+            user_id=user.id,
+            major=profile.major,
+            academic_year=profile.academic_year,
+            target_gpa=float(profile.target_gpa),
+            background_summary=body.background_summary or body.initial_journal_note or "",
+        )
 
         await session.commit()
         await session.refresh(profile)
@@ -625,6 +629,34 @@ def build_core_router(loaded_modules: list[str]) -> APIRouter:
         await session.delete(row)
         await session.commit()
         return Response(status_code=204)
+
+    @router.post("/journals/auto-exam", response_model=AutoExamJournalResponse, status_code=201)
+    async def auto_record_exam_journal(
+        body: AutoExamJournalRequest,
+        user_id: UUID = Depends(get_current_user_id),
+        session: AsyncSession = Depends(get_db),
+    ) -> AutoExamJournalResponse:
+        """Automatically generate an Exam Progress Journal entry ($0 AI) from exam results."""
+        if await session.get(User, user_id) is None:
+            default_user, default_profile = _ensure_user_and_profile_defaults(user_id)
+            session.add(default_user)
+            await session.flush()
+            session.add(default_profile)
+
+        entry, delta = await record_exam_completion_journal(
+            session,
+            user_id=user_id,
+            course_id=body.course_id,
+            mock_exam_id=body.mock_exam_id,
+            exam_title=body.exam_title,
+            score_10=body.score_10,
+            correct_count=body.correct_count,
+            total_count=body.total_count,
+            weak_topics=body.weak_topics,
+        )
+        await session.commit()
+        await session.refresh(entry)
+        return AutoExamJournalResponse(entry=_to_journal_schema(entry), score_delta=delta)
 
     @router.get("/journals/exam-progress", response_model=ExamProgressSummarySchema)
     async def get_exam_progress(

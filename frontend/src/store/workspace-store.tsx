@@ -558,9 +558,20 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   };
 
   const markScheduleDone = (scheduleId: string) => {
+    const target = schedules.find((s) => s.id === scheduleId);
     setSchedules((prev) =>
       prev.map((item) => (item.id === scheduleId ? { ...item, status: "DONE" } : item))
     );
+    if (target && target.status !== "DONE") {
+      void addJournalEntry({
+        courseId: target.courseId,
+        entryType: "milestone",
+        title: `Hoàn thành phiên học: ${target.title}`,
+        contentMd: `Đã tự động ghi nhận hoàn tất nhiệm vụ học tập (${target.durationMinutes} phút) thuộc lộ trình môn ${target.courseId.toUpperCase()}.`,
+        confidenceLevel: 4,
+        mistakeTags: [],
+      });
+    }
   };
 
   const recordTokenCost = (estimatedUsd: number) => {

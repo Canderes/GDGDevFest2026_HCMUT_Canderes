@@ -2,7 +2,10 @@
 
 - **Owner:** Member 2 + AI
 - **Exclusive Write Scope:** `backend/modules/knowledge/`, `backend/tests/knowledge/`, `specs/m1-knowledge-rag/`
-- **Dependencies:** `backend/core/vertex_gateway.py` (M0), DB tables Nhóm B (`specs/00-shared-contracts.md`)
+- **Dependencies:** `backend/core/vertex_gateway.py`, `backend/core/contracts.py`, `backend/core/storage.py` (M0), `pymupdf` (`<1.26.0`), `Pillow`, DB tables Nhóm B (`specs/00-shared-contracts.md` v2.1)
+- **Master Plan & Extensibility:** [specs/01-execution-plan-and-extensibility.md](../01-execution-plan-and-extensibility.md)
+
+> **Quyền Mở rộng Hiệu suất:** M1 Agent được tự do tách cấu trúc file nội bộ, tối ưu chunking, streaming upload, batch embedding, SQL CTE indexing hoặc caching cục bộ trong `backend/modules/knowledge/` để tăng tốc độ & độ chính xác, miễn giữ đúng Contract v2.1 và gọi Google AI qua `VertexGateway`.
 
 ---
 
@@ -11,12 +14,14 @@ Biến 3 loại học liệu thô của sinh viên (`slides`, `curr`, `exam`) th
 
 ## 2. Yêu cầu Kỹ thuật Chi tiết
 
-### 2.1. Upload (File lẻ & Folder Batch), Auto-Classify & SHA-256 Deduplication
-- `POST /api/v1/courses/{course_id}/documents` và `POST /api/v1/courses/{course_id}/documents/batch` hỗ trợ nhận tải nguyên **Folder** (giới hạn an toàn **<= 10 files/batch**, mỗi file **<= 15MB / 80 trang**, xử lý tuần tự concurrency=2 để không tràn RAM & bảo vệ \$5).
+### 2.1. Upload (File lẻ & Folder Batch — Đã chốt PR #2), Auto-Classify & SHA-256 Deduplication
+- `POST /api/v1/courses/{course_id}/documents` (field `file`, `doc_type`) và `POST /api/v1/courses/{course_id}/documents/batch` (field **`files`** lặp lại chuẩn FastAPI `File(...)`, KHÔNG dùng literal `files[]`; `doc_type=auto|slides|curr|exam`).
+- **Hằng số khóa chung từ `backend/core/contracts.py`:** `MAX_BATCH_UPLOAD_FILES = 10`, `MAX_UPLOAD_FILE_BYTES = 15 * 1024 * 1024` (15 MiB), `MAX_PDF_PAGES = 80` (đếm trang PDF bằng `pymupdf` không cần OCR; đúng bằng ngưỡng là hợp lệ).
+- **Hành vi batch:** rỗng hoặc `>10` file → `400 VALIDATION_ERROR`; có `>=1` file hợp lệ/trùng → `202 Accepted` với `{items, rejected: [{index, filename, code, reason}]}`; tất cả bị từ chối → `422 / 429 / 503` kèm `details.rejected`.
 - **Tự nhận diện loại tài liệu (`doc_type="auto"`):**
   - Tầng 1 (\$0 AI): Heuristic tên file (`exam|dethi|giuaky|cuoiky|midterm|final|gk|ck` → `exam`; `decuong|syllabus|curr|outline` → `curr`; mặc định → `slides`).
   - Tầng 2 (chỉ khi tên file mơ hồ như `doc1.pdf`): Đọc trang đầu bằng `pymupdf` và phân loại nhanh bằng `flash-lite` (`max_output_tokens=32`).
-- Lưu file qua `StorageAdapter` (mặc định `./storage/uploads/{course_id}/{doc_id}` trên localhost; hỗ trợ cấu hình sang `gs://`).
+- Lưu file qua `StorageAdapterProtocol` của M0 (`get_storage_adapter()`, mặc định Local FS cho kiểm thử Localhost; mở rộng R2/GCS khi deploy).
 - Tính **SHA-256 hash** trước khi xử lý: trùng hash trong cùng `course_id` → trả ngay `deduplicated: true` (0 AI call).
 
 ### 2.2. Async Ingestion Pipeline State Machine

@@ -254,6 +254,21 @@ class JournalUpdateRequest(CamelModel):
     mistake_tags: list[str] | None = None
 
 
+class AutoExamJournalRequest(CamelModel):
+    course_id: UUID | None = None
+    mock_exam_id: UUID | None = None
+    exam_title: str = Field(min_length=1, max_length=200)
+    score_10: float = Field(ge=0.0, le=10.0)
+    correct_count: int = Field(ge=0)
+    total_count: int = Field(ge=1)
+    weak_topics: list[str] = Field(default_factory=list)
+
+
+class AutoExamJournalResponse(CamelModel):
+    entry: JournalEntrySchema
+    score_delta: float | None = None
+
+
 class ExamProgressPointSchema(CamelModel):
     journal_id: UUID
     course_id: UUID | None = None

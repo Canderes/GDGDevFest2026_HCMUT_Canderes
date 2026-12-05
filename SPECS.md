@@ -13,10 +13,12 @@
 
 ---
 
-## 2. Hợp đồng Dùng chung (Shared Contracts — Single Source of Truth)
+## 2. Hợp đồng Dùng chung & Kế hoạch Triển khai (Single Source of Truth)
 
-- **DB Schema (`pgvector`), REST API, Typed SSE Events, Internal Service Interfaces & Error Format:**
+- **DB Schema (`pgvector`), REST API, Typed SSE Events, Internal Service Interfaces & Error Format (v2.1):**
   → [specs/00-shared-contracts.md](./specs/00-shared-contracts.md)
+- **Kế hoạch Triển khai Song song, Auto-Journal & Quyền Mở rộng Hiệu suất cho 4 Agents:**
+  → [specs/01-execution-plan-and-extensibility.md](./specs/01-execution-plan-and-extensibility.md)
 
 ---
 

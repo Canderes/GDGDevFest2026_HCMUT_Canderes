@@ -12,7 +12,6 @@ import {
   Flame,
   Info,
   Play,
-  Plus,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
@@ -135,11 +134,8 @@ export function ExamStudioView() {
     showToast,
   } = useWorkspace();
 
-  // Exam Journal & Progress State
-  const [reflectionNote, setReflectionNote] = useState("");
-  const [reflectionConfidence, setReflectionConfidence] = useState<number>(4);
-  const [reflectionSaved, setReflectionSaved] = useState(false);
-  const [savingReflection, setSavingReflection] = useState(false);
+  // Auto-recorded Exam Journal status for the active exam attempt
+  const [autoJournalSummary, setAutoJournalSummary] = useState<string | null>(null);
 
   const courseExamJournals = useMemo(
     () =>
@@ -249,6 +245,7 @@ export function ExamStudioView() {
     setAnswers({});
     setFlaggedIds(new Set());
     setSubmitted(false);
+    setAutoJournalSummary(null);
     setSecondsLeft(item.durationMinutes * 60);
   };
 
@@ -292,7 +289,47 @@ export function ExamStudioView() {
     setExamSets((prev) =>
       prev.map((e) => (e.id === runningExam.id ? { ...e, lastScore: pct } : e))
     );
-    showToast(`Hoàn thành bài thi (${pct}%) • Đã cập nhật điểm Heatmap lên Bản đồ Tri thức!`);
+
+    // Automatically record Exam Progress Journal (NO manual typing required!)
+    const score10 = Number(((pct / 100) * 10).toFixed(1));
+    const weakTopics = Array.from(
+      new Set(
+        runningExam.questions
+          .filter((q) => answers[q.id] !== q.correctIndex)
+          .map((q) => q.conceptLabel)
+      )
+    );
+    const prevScore = examProgressStats.latest;
+    const delta = prevScore !== null ? Number((score10 - prevScore).toFixed(1)) : null;
+    const trendText =
+      delta === null
+        ? `Đạt ${score10}/10 (${right}/${total} câu đúng).`
+        : delta > 0
+          ? `Tiến bộ +${delta} điểm so với lần trước (đạt ${score10}/10, đúng ${right}/${total} câu).`
+          : delta < 0
+            ? `Giảm ${Math.abs(delta)} điểm so với lần trước (đạt ${score10}/10, đúng ${right}/${total} câu).`
+            : `Giữ vững mức ${score10}/10 (${right}/${total} câu đúng).`;
+    const focusText =
+      weakTopics.length > 0
+        ? `Chủ đề cần củng cố: ${weakTopics.join(", ")}.`
+        : "Không phát hiện chủ đề sai nổi bật trong đề này.";
+    const summaryLine = `${trendText} ${focusText}`;
+
+    const inferredConfidence =
+      score10 >= 9 ? 5 : score10 >= 7.5 ? 4 : score10 >= 6 ? 3 : score10 >= 4 ? 2 : 1;
+
+    await addJournalEntry({
+      courseId: runningExam.courseId,
+      mockExamId: runningExam.id,
+      entryType: "exam_reflection",
+      title: `Kết quả giải đề: ${runningExam.title.slice(0, 65)}`,
+      contentMd: summaryLine,
+      scoreSnapshot: score10,
+      confidenceLevel: inferredConfidence,
+      mistakeTags: weakTopics,
+    });
+    setAutoJournalSummary(summaryLine);
+    showToast(`Hoàn thành bài thi (${pct}%) • Đã tự động cập nhật Heatmap & Exam Journal!`);
   };
 
   // --- VIEW 2: ACTIVE EXAM RUNNER (Left: Questions | Right: Sticky Question Navigator) ---
@@ -512,79 +549,23 @@ export function ExamStudioView() {
                 </button>
               ) : (
                 <div className="space-y-3">
-                  {/* Post-Exam Progress Journal Box */}
-                  <div className="rounded-2xl border border-[#e6c87a]/30 bg-[#e6c87a]/[0.06] p-3">
-                    <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#f4dfa1]">
-                      <BookMarked className="h-3.5 w-3.5 text-[#e6c87a]" />
-                      <span>Ghi Nhật ký Giải đề (Exam Journal)</span>
+                  {/* Automatic Exam Journal Confirmation Card (No manual form!) */}
+                  <div className="rounded-2xl border border-emerald-400/30 bg-emerald-500/10 p-3">
+                    <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-200">
+                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                      <span>Đã tự động lưu vào Exam Journal</span>
                     </div>
-                    {reflectionSaved ? (
-                      <div className="mt-2 flex items-center gap-1.5 text-[11px] text-emerald-300">
-                        <CheckCircle2 className="h-3.5 w-3.5" /> Đã lưu tiến độ ({((right / Math.max(1, total)) * 10).toFixed(1)}/10) vào Exam Journal!
-                      </div>
-                    ) : (
-                      <div className="mt-2 space-y-2">
-                        <textarea
-                          rows={2}
-                          placeholder="Rút kinh nghiệm: câu nào bị nhầm, cần chú ý gì cho lần giải sau..."
-                          value={reflectionNote}
-                          onChange={(e) => setReflectionNote(e.target.value)}
-                          className="w-full rounded-xl border border-white/10 bg-black/40 p-2 text-[11px] text-stone-100 placeholder:text-stone-500 focus:border-[#e6c87a]/50 focus:outline-none"
-                        />
-                        <div className="flex items-center justify-between text-[10px] text-stone-300">
-                          <span>Độ tự tin:</span>
-                          <div className="flex gap-1">
-                            {[1, 2, 3, 4, 5].map((lv) => (
-                              <button
-                                key={lv}
-                                type="button"
-                                onClick={() => setReflectionConfidence(lv)}
-                                className={`h-6 w-6 rounded-lg font-mono font-bold transition ${
-                                  reflectionConfidence === lv
-                                    ? "bg-[#e6c87a] text-[#131912]"
-                                    : "bg-white/10 text-stone-300 hover:bg-white/20"
-                                }`}
-                              >
-                                {lv}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          disabled={savingReflection || !reflectionNote.trim()}
-                          onClick={async () => {
-                            setSavingReflection(true);
-                            try {
-                              await addJournalEntry({
-                                courseId: runningExam.courseId,
-                                mockExamId: runningExam.id,
-                                entryType: "exam_reflection",
-                                title: `Nhật ký: ${runningExam.title.slice(0, 60)}`,
-                                contentMd: reflectionNote.trim(),
-                                scoreSnapshot: Number(((right / Math.max(1, total)) * 10).toFixed(1)),
-                                confidenceLevel: reflectionConfidence,
-                                mistakeTags: [],
-                              });
-                              setReflectionSaved(true);
-                              setReflectionNote("");
-                            } finally {
-                              setSavingReflection(false);
-                            }
-                          }}
-                          className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#e6c87a] py-2 text-[11px] font-bold text-[#131912] disabled:opacity-40"
-                        >
-                          <Plus className="h-3.5 w-3.5" />
-                          <span>{savingReflection ? "Đang lưu..." : "Lưu Nhật ký Tiến độ"}</span>
-                        </button>
-                      </div>
+                    {autoJournalSummary && (
+                      <p className="mt-1.5 text-[11px] leading-relaxed text-emerald-100/90">
+                        {autoJournalSummary}
+                      </p>
                     )}
                   </div>
 
                   <button
                     onClick={() => {
                       setRunningExamId(null);
-                      setReflectionSaved(false);
+                      setAutoJournalSummary(null);
                     }}
                     className="w-full rounded-2xl border border-white/15 bg-white/10 py-3 text-xs font-bold text-stone-100 hover:bg-white/15"
                   >
@@ -830,7 +811,7 @@ export function ExamStudioView() {
                 <div>
                   <h2 className="text-sm font-bold text-stone-100">Exam Journal — Tiến độ &amp; Sự tiến bộ</h2>
                   <p className="text-[11px] text-stone-400">
-                    Theo dõi điểm số, độ tự tin và bài học rút ra sau mỗi lần giải đề
+                    Tự động tổng hợp điểm số, độ tiến bộ và lỗ hổng sau mỗi lần nộp đề
                   </p>
                 </div>
               </div>
@@ -860,7 +841,7 @@ export function ExamStudioView() {
 
             {courseExamJournals.length === 0 ? (
               <div className="mt-4 rounded-2xl border border-dashed border-white/10 p-5 text-center text-xs text-stone-400">
-                Chưa có nhật ký giải đề cho môn này. Hãy làm 1 đề ở trên và ghi lại rút kinh nghiệm sau khi nộp bài!
+                Chưa có nhật ký giải đề cho môn này. Hoàn thành 1 đề ở trên — hệ thống sẽ tự động ghi nhận điểm số và lỗ hổng!
               </div>
             ) : (
               <div className="mt-4 space-y-2.5">

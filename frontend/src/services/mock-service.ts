@@ -70,24 +70,27 @@ function emitValidated(raw: AgentStreamEvent, onEvent: (e: AgentStreamEvent) => 
 export const mockStudyService: StudyApiClient = {
   async register(payload) {
     await sleep(160);
-    if (payload.initialJournalNote?.trim()) {
-      mockJournalsStore = [
-        {
-          id: `jr-${Date.now()}`,
-          courseId: null,
-          mockExamId: null,
-          entryType: "onboarding_baseline",
-          title: "Nhật ký khởi đầu & Mục tiêu cá nhân",
-          contentMd: payload.initialJournalNote.trim(),
-          scoreSnapshot: null,
-          confidenceLevel: 3,
-          mistakeTags: [],
-          aiInsight: null,
-          createdAt: new Date().toISOString(),
-        },
-        ...mockJournalsStore,
-      ];
-    }
+    const autoContent = `Hồ sơ khởi tạo tự động: Sinh viên năm ${payload.academicYear ?? 2} chuyên ngành ${
+      payload.major ?? INITIAL_PROFILE.major
+    }, mục tiêu GPA ${(payload.targetGpa ?? 3.6).toFixed(2)}/4.0.${
+      payload.backgroundSummary?.trim() ? ` Bối cảnh: ${payload.backgroundSummary.trim()}` : ""
+    }`;
+    mockJournalsStore = [
+      {
+        id: `jr-${Date.now()}`,
+        courseId: null,
+        mockExamId: null,
+        entryType: "onboarding_baseline",
+        title: `Khởi tạo hồ sơ học tập — ${payload.major ?? INITIAL_PROFILE.major}`,
+        contentMd: autoContent,
+        scoreSnapshot: null,
+        confidenceLevel: 3,
+        mistakeTags: [],
+        aiInsight: "Tự động theo dõi tiến bộ qua từng phiên học và đề thi.",
+        createdAt: new Date().toISOString(),
+      },
+      ...mockJournalsStore,
+    ];
     return {
       accessToken: "mock-jwt-registered",
       tokenType: "bearer",

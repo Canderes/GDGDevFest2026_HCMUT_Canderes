@@ -225,6 +225,25 @@ async def test_exam_journal_crud_and_progress_delta(client: AsyncClient) -> None
     del_j = await client.delete(f"/api/v1/journals/{jid}")
     assert del_j.status_code == 204
 
+    # Automatic Exam Journal recording ($0 AI, auto computes scoreDelta & weak topics)
+    auto_res = await client.post(
+        "/api/v1/journals/auto-exam",
+        json={
+            "courseId": str(COURSE_DSA_ID),
+            "examTitle": "Đề GK #03 CO2003",
+            "score10": 9.2,
+            "correctCount": 23,
+            "totalCount": 25,
+            "weakTopics": ["Hash Table Double Hashing"],
+        },
+    )
+    assert auto_res.status_code == 201
+    auto_body = auto_res.json()
+    assert auto_body["scoreDelta"] == 1.0  # 9.2 - 8.2
+    assert auto_body["entry"]["entryType"] == "exam_reflection"
+    assert "Tiến bộ +1.0 điểm" in auto_body["entry"]["contentMd"]
+    assert auto_body["entry"]["mistakeTags"] == ["Hash Table Double Hashing"]
+
 
 @pytest.mark.asyncio
 async def test_stub_knowledge_service_satisfies_protocol(client: AsyncClient) -> None:
