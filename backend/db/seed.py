@@ -11,7 +11,16 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.auth import DEMO_USER_DISPLAY_NAME, DEMO_USER_EMAIL, DEMO_USER_ID, hash_password
-from db.models import CalendarEvent, ConceptEdge, ConceptNode, Course, LearningJournal, User, UserProfile
+from db.models import (
+    CalendarEvent,
+    ConceptEdge,
+    ConceptNode,
+    Course,
+    LearningJournal,
+    StudySchedule,
+    User,
+    UserProfile,
+)
 from db.session import get_session_factory
 
 COURSE_DSA_ID = UUID("10000000-0000-4000-8000-000000000001")
@@ -180,6 +189,46 @@ async def seed_demo_data(session: AsyncSession) -> None:
                 edge_type="PREREQUISITE",
                 weight=1.0,
             )
+        )
+        await session.flush()
+
+    # Seed starter Study Schedules linked to real concept_nodes (keep user_concept_mastery clean at 0.0 until practiced)
+    dsa_nodes = (
+        await session.execute(select(ConceptNode).where(ConceptNode.course_id == COURSE_DSA_ID))
+    ).scalars().all()
+    calc_nodes = (
+        await session.execute(select(ConceptNode).where(ConceptNode.course_id == COURSE_CALC_ID))
+    ).scalars().all()
+
+    existing_sched = (
+        await session.execute(select(StudySchedule).where(StudySchedule.user_id == DEMO_USER_ID))
+    ).scalars().first()
+    if existing_sched is None:
+        dsa_ids = [n.id for n in dsa_nodes]
+        calc_ids = [n.id for n in calc_nodes]
+        session.add_all(
+            [
+                StudySchedule(
+                    user_id=DEMO_USER_ID,
+                    course_id=COURSE_DSA_ID,
+                    concept_node_ids=dsa_ids,
+                    title="Ôn trọng tâm CO2003: Cây BST & 4 Phép quay AVL",
+                    scheduled_date=today + timedelta(days=1),
+                    duration_minutes=45,
+                    priority_score=0.89,
+                    status="PLANNED",
+                ),
+                StudySchedule(
+                    user_id=DEMO_USER_ID,
+                    course_id=COURSE_CALC_ID,
+                    concept_node_ids=calc_ids,
+                    title="Ôn trọng tâm MT1003: Khai triển Taylor & Tích phân Suy rộng",
+                    scheduled_date=today + timedelta(days=2),
+                    duration_minutes=40,
+                    priority_score=0.74,
+                    status="PLANNED",
+                ),
+            ]
         )
 
     existing_journals = (
