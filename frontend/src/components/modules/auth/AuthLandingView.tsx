@@ -99,7 +99,7 @@ export function AuthLandingView() {
         </g>
       </svg>
 
-      <div className="relative z-10 grid w-full max-w-5xl grid-cols-1 items-center gap-10 lg:grid-cols-12">
+      <div className="relative z-10 grid w-full max-w-5xl grid-cols-1 items-center gap-6 md:gap-10 lg:grid-cols-12">
         {/* Left: Brand Storytelling */}
         <div className="space-y-6 lg:col-span-6">
           <div className="inline-flex items-center gap-2 rounded-full border border-[#e6c87a]/30 bg-[#e6c87a]/10 px-3.5 py-1.5 text-xs font-semibold text-[#f4dfa1] backdrop-blur-md">
@@ -146,7 +146,7 @@ export function AuthLandingView() {
         </div>
 
         {/* Right: Frosted Glass Login / Initial Registration Card */}
-        <div className="lg:col-span-6">
+        <div className="max-md:order-first lg:col-span-6">
           <div className="glass-panel rounded-[28px] p-6 shadow-2xl sm:p-7">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
