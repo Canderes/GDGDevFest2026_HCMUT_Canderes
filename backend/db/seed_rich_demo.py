@@ -52,7 +52,7 @@ CO2003_NODES: list[dict] = [
         "exam_weight": 0.18,
         "hotspot": False,
         "mastery": 0.88,
-        "pos": (80.0, 220.0),
+        "pos": (60.0, 280.0),
         "citations": [{"file": "CO2003_De_Cuong_Mon_Hoc_2026.pdf", "pages": [3, 4]}],
     },
     {
@@ -63,7 +63,7 @@ CO2003_NODES: list[dict] = [
         "exam_weight": 0.22,
         "hotspot": False,
         "mastery": 0.81,
-        "pos": (260.0, 120.0),
+        "pos": (440.0, 60.0),
         "citations": [{"file": "CO2003_Slide_Ch05_AVL_BST.pdf", "pages": [6, 9]}],
     },
     {
@@ -74,7 +74,7 @@ CO2003_NODES: list[dict] = [
         "exam_weight": 0.41,
         "hotspot": True,
         "mastery": 0.34,
-        "pos": (460.0, 80.0),
+        "pos": (820.0, 60.0),
         "citations": [{"file": "CO2003_Slide_Ch05_AVL_BST.pdf", "pages": [14, 19]}, {"file": "CO2003_De_Thi_GK_HK251.pdf", "pages": [2, 3]}],
     },
     {
@@ -85,7 +85,7 @@ CO2003_NODES: list[dict] = [
         "exam_weight": 0.24,
         "hotspot": False,
         "mastery": 0.46,
-        "pos": (660.0, 80.0),
+        "pos": (1200.0, 60.0),
         "citations": [{"file": "CO2003_Slide_Ch05_AVL_BST.pdf", "pages": [31, 36]}],
     },
     {
@@ -96,7 +96,7 @@ CO2003_NODES: list[dict] = [
         "exam_weight": 0.25,
         "hotspot": False,
         "mastery": 0.64,
-        "pos": (260.0, 260.0),
+        "pos": (440.0, 300.0),
         "citations": [{"file": "CO2003_De_Thi_GK_HK251.pdf", "pages": [4]}],
     },
     {
@@ -107,7 +107,7 @@ CO2003_NODES: list[dict] = [
         "exam_weight": 0.31,
         "hotspot": True,
         "mastery": 0.72,
-        "pos": (260.0, 380.0),
+        "pos": (440.0, 540.0),
         "citations": [{"file": "CO2003_De_Thi_GK_HK251.pdf", "pages": [1, 2]}],
     },
     {
@@ -118,7 +118,7 @@ CO2003_NODES: list[dict] = [
         "exam_weight": 0.28,
         "hotspot": False,
         "mastery": 0.55,
-        "pos": (460.0, 360.0),
+        "pos": (820.0, 540.0),
         "citations": [{"file": "CO2003_De_Thi_CK_HK242.pdf", "pages": [3]}],
     },
     {
@@ -129,7 +129,7 @@ CO2003_NODES: list[dict] = [
         "exam_weight": 0.34,
         "hotspot": True,
         "mastery": 0.52,
-        "pos": (460.0, 220.0),
+        "pos": (820.0, 300.0),
         "citations": [{"file": "CO2003_Slide_Ch07_Graph_Dijkstra.pdf", "pages": [8, 15]}],
     },
     {
@@ -140,7 +140,7 @@ CO2003_NODES: list[dict] = [
         "exam_weight": 0.38,
         "hotspot": True,
         "mastery": 0.29,
-        "pos": (670.0, 210.0),
+        "pos": (1200.0, 280.0),
         "citations": [{"file": "CO2003_Slide_Ch07_Graph_Dijkstra.pdf", "pages": [22, 29]}, {"file": "CO2003_De_Thi_CK_HK242.pdf", "pages": [5, 6]}],
     },
     {
@@ -151,7 +151,7 @@ CO2003_NODES: list[dict] = [
         "exam_weight": 0.26,
         "hotspot": False,
         "mastery": 0.44,
-        "pos": (670.0, 340.0),
+        "pos": (1200.0, 520.0),
         "citations": [{"file": "CO2003_Slide_Ch07_Graph_Dijkstra.pdf", "pages": [31, 37]}],
     },
 ]
@@ -180,7 +180,7 @@ MT1003_NODES: list[dict] = [
         "exam_weight": 0.24,
         "hotspot": False,
         "mastery": 0.82,
-        "pos": (120.0, 180.0),
+        "pos": (60.0, 200.0),
         "citations": [{"file": "MT1003_De_Thi_GK_HK251.pdf", "pages": [1]}],
     },
     {
@@ -191,7 +191,7 @@ MT1003_NODES: list[dict] = [
         "exam_weight": 0.33,
         "hotspot": True,
         "mastery": 0.61,
-        "pos": (320.0, 120.0),
+        "pos": (440.0, 60.0),
         "citations": [{"file": "MT1003_De_Thi_GK_HK251.pdf", "pages": [2]}],
     },
     {
@@ -202,7 +202,7 @@ MT1003_NODES: list[dict] = [
         "exam_weight": 0.29,
         "hotspot": False,
         "mastery": 0.58,
-        "pos": (320.0, 260.0),
+        "pos": (440.0, 340.0),
         "citations": [{"file": "MT1003_Slide_Tich_Phan_Suy_Rong.pdf", "pages": [4, 10]}],
     },
     {
@@ -213,7 +213,7 @@ MT1003_NODES: list[dict] = [
         "exam_weight": 0.42,
         "hotspot": True,
         "mastery": 0.31,
-        "pos": (540.0, 150.0),
+        "pos": (820.0, 120.0),
         "citations": [{"file": "MT1003_Slide_Tich_Phan_Suy_Rong.pdf", "pages": [18, 28]}, {"file": "MT1003_De_Thi_GK_HK251.pdf", "pages": [4]}],
     },
     {
@@ -224,7 +224,7 @@ MT1003_NODES: list[dict] = [
         "exam_weight": 0.35,
         "hotspot": True,
         "mastery": 0.42,
-        "pos": (540.0, 290.0),
+        "pos": (820.0, 380.0),
         "citations": [{"file": "MT1003_Slide_Tich_Phan_Suy_Rong.pdf", "pages": [30, 34]}],
     },
     {
@@ -235,7 +235,7 @@ MT1003_NODES: list[dict] = [
         "exam_weight": 0.36,
         "hotspot": True,
         "mastery": 0.38,
-        "pos": (740.0, 220.0),
+        "pos": (1200.0, 240.0),
         "citations": [{"file": "MT1003_De_Thi_GK_HK251.pdf", "pages": [5]}],
     },
 ]
@@ -260,6 +260,12 @@ async def upsert_course_graph_and_mastery(
         n.concept_key: n
         for n in (await session.execute(select(ConceptNode).where(ConceptNode.course_id == course_id))).scalars().all()
     }
+    valid_keys = {spec["key"] for spec in nodes_spec}
+    for old_key, old_node in list(existing_nodes.items()):
+        if old_key not in valid_keys:
+            await session.delete(old_node)
+            del existing_nodes[old_key]
+    await session.flush()
     now = datetime.now(timezone.utc)
     key_to_node: dict[str, ConceptNode] = {}
 
