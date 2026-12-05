@@ -9,7 +9,7 @@ import {
   Send,
   Sparkles,
 } from "lucide-react";
-import { studyApi } from "@/services/api-client";
+import { formatApiErrorMessage, studyApi } from "@/services/api-client";
 import { useWorkspace } from "@/store/workspace-store";
 import { HitlProposalCard, ProposalActionData } from "./HitlProposalCard";
 import { SelfHealingMermaid } from "./SelfHealingMermaid";
@@ -195,10 +195,20 @@ export function AgentChatPanel() {
             setMessages((prev) =>
               prev.map((m) => (m.id === assistantId ? { ...m, text: m.text + event.delta } : m))
             );
+          } else if (event.type === "error") {
+            setMessages((prev) =>
+              prev.map((m) => (m.id === assistantId ? { ...m, text: m.text || event.message } : m))
+            );
           } else if (event.type === "done") {
             recordTokenCost(event.usage.estimatedUsd);
           }
-        }
+        },
+        { channel: "agent_orb" }
+      );
+    } catch (err) {
+      const friendly = formatApiErrorMessage(err);
+      setMessages((prev) =>
+        prev.map((m) => (m.id === assistantId && !m.text ? { ...m, text: friendly } : m))
       );
     } finally {
       setIsStreaming(false);

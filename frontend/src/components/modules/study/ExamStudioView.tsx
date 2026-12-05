@@ -18,6 +18,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { MockQuestion } from "@/contracts/api";
+import { formatApiErrorMessage, isMockMode, studyApi } from "@/services/api-client";
 import { INITIAL_MOCK_EXAMS } from "@/services/mock-data";
 import { useWorkspace } from "@/store/workspace-store";
 import { CourseSelectorDropdown } from "@/components/common/CourseSelectorDropdown";
@@ -164,35 +165,45 @@ export function ExamStudioView() {
   const sampleDoc = documents.find((d) => d.docType === "exam");
   const filteredSets = examSets.filter((s) => s.courseId === activeCourseId && s.period === periodTab);
 
-  const handleGenerateExam = () => {
+  const handleGenerateExam = async () => {
     setGenerating(true);
-    setTimeout(() => {
-      const baseQuestions = (INITIAL_MOCK_EXAMS[activeCourseId] ?? INITIAL_MOCK_EXAMS.co2003).questions;
+    try {
+      const generated = await studyApi.generateMockExam(activeCourseId, {
+        period: genPeriod,
+        difficulty: genDifficulty,
+        questionCount: genQuestionCount,
+        followSampleExam,
+      });
       const periodLabel = genPeriod === "midterm" ? "Giữa kỳ" : "Cuối kỳ";
       const diffLabel = DIFFICULTY_META[genDifficulty].label;
       const nextNum =
         examSets.filter((s) => s.courseId === activeCourseId && s.period === genPeriod).length + 1;
 
       const created: ExamSetItem = {
-        id: `set-ai-${Date.now()}`,
+        id: generated.id,
         courseId: activeCourseId,
-        period: genPeriod,
-        title: `Đề ${periodLabel} #0${nextNum} (AI) — ${diffLabel} • ${genQuestionCount} câu`,
-        difficulty: genDifficulty,
-        questionCount: genQuestionCount,
-        durationMinutes: Math.max(10, Math.round(genQuestionCount * 1.5)),
-        basedOnSample: followSampleExam,
-        sampleSource: sampleDoc?.filename ?? "Đề cương & Slide môn học",
-        lastScore: null,
-        questions: baseQuestions,
+        period: generated.period ?? genPeriod,
+        title: isMockMode
+          ? `Đề ${periodLabel} #0${nextNum} (AI) — ${diffLabel} • ${genQuestionCount} câu`
+          : generated.title,
+        difficulty: generated.difficulty ?? genDifficulty,
+        questionCount: generated.questionCount ?? genQuestionCount,
+        durationMinutes: generated.durationMinutes,
+        basedOnSample: generated.basedOnSample ?? followSampleExam,
+        sampleSource: generated.sampleSource ?? sampleDoc?.filename ?? "Đề cương & Slide môn học",
+        lastScore: generated.score,
+        questions: generated.questions,
       };
 
       setExamSets((prev) => [created, ...prev]);
       setPeriodTab(genPeriod);
-      setGenerating(false);
       setPreviewExam(created); // Immediately show Pre-Exam Info Pop-up!
       showToast(`AI đã sinh "${created.title}"!`);
-    }, 550);
+    } catch (err) {
+      showToast(formatApiErrorMessage(err));
+    } finally {
+      setGenerating(false);
+    }
   };
 
   const startExamConfirmed = (item: ExamSetItem) => {
@@ -218,12 +229,24 @@ export function ExamStudioView() {
     el?.scrollIntoView({ behavior: "smooth", block: "center" });
   };
 
-  const handleSubmitExam = () => {
+  const handleSubmitExam = async () => {
     if (!runningExam) return;
     setSubmitted(true);
     const total = runningExam.questions.length;
     const right = runningExam.questions.filter((q) => answers[q.id] === q.correctIndex).length;
-    const pct = Math.round((right / Math.max(1, total)) * 100);
+    let pct = Math.round((right / Math.max(1, total)) * 100);
+
+    try {
+      const res = await studyApi.submitMockExam(runningExam.id, {
+        answers,
+        flaggedIds: Array.from(flaggedIds),
+      });
+      if (!isMockMode && typeof res.score === "number") {
+        pct = Math.round(res.score);
+      }
+    } catch (err) {
+      showToast(formatApiErrorMessage(err));
+    }
 
     for (const q of runningExam.questions) {
       updateNodeMastery(q.conceptNodeId, answers[q.id] === q.correctIndex ? 1.0 : 0.2, 0.35);

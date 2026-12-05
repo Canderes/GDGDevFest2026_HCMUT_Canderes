@@ -50,10 +50,60 @@ export const CourseSchema = z.object({
 });
 export type Course = z.infer<typeof CourseSchema>;
 
+export const ApiErrorCodeSchema = z.enum([
+  "VALIDATION_ERROR",
+  "BUDGET_EXCEEDED",
+  "NOT_FOUND",
+  "UPSTREAM_AI_ERROR",
+  "UNAUTHORIZED",
+  "RATE_LIMITED",
+  "SERVICE_UNAVAILABLE",
+  "NETWORK_ERROR",
+  "UNKNOWN_ERROR",
+]);
+export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;
+
+export const ApiErrorEnvelopeSchema = z.object({
+  error: z.object({
+    code: z.string(),
+    message: z.string(),
+    details: z.record(z.unknown()).optional(),
+  }),
+});
+export type ApiErrorEnvelope = z.infer<typeof ApiErrorEnvelopeSchema>;
+
+export const AuthLoginResponseSchema = z.object({
+  accessToken: z.string(),
+  tokenType: z.string().default("bearer"),
+  user: z.object({
+    id: z.string(),
+    email: z.string(),
+    displayName: z.string(),
+  }),
+});
+export type AuthLoginResponse = z.infer<typeof AuthLoginResponseSchema>;
+
+export const CalendarEventTypeSchema = z.enum(["exam", "deadline", "lab", "study"]);
+export type CalendarEventType = z.infer<typeof CalendarEventTypeSchema>;
+
+export const CalendarEventSchema = z.object({
+  id: z.string(),
+  courseId: z.string().nullable().optional(),
+  courseCode: z.string().optional(),
+  eventDate: z.string(),
+  eventTime: z.string(),
+  title: z.string(),
+  eventType: CalendarEventTypeSchema,
+});
+export type CalendarEvent = z.infer<typeof CalendarEventSchema>;
+
 // --- M1: Knowledge, Documents, Hybrid Search RRF, Graph & Exam DNA ---
 
 export const DocTypeSchema = z.enum(["slides", "curr", "exam"]);
 export type DocType = z.infer<typeof DocTypeSchema>;
+
+export const UploadDocTypeSchema = z.enum(["auto", "slides", "curr", "exam"]);
+export type UploadDocType = z.infer<typeof UploadDocTypeSchema>;
 
 export const DocStatusSchema = z.enum([
   "UPLOADED",
@@ -69,6 +119,7 @@ export const DocumentItemSchema = z.object({
   id: z.string(),
   courseId: z.string(),
   docType: DocTypeSchema,
+  detectedDocType: DocTypeSchema.optional(),
   filename: z.string(),
   sha256Hash: z.string(),
   pageCount: z.number().int(),
@@ -79,6 +130,19 @@ export const DocumentItemSchema = z.object({
   createdAt: z.string(),
 });
 export type DocumentItem = z.infer<typeof DocumentItemSchema>;
+
+export const BatchUploadResultSchema = z.object({
+  items: z.array(DocumentItemSchema),
+  rejected: z
+    .array(
+      z.object({
+        filename: z.string(),
+        reason: z.string(),
+      })
+    )
+    .default([]),
+});
+export type BatchUploadResult = z.infer<typeof BatchUploadResultSchema>;
 
 export const SearchChunkSchema = z.object({
   id: z.string(),
@@ -207,18 +271,76 @@ export const MockQuestionSchema = z.object({
 });
 export type MockQuestion = z.infer<typeof MockQuestionSchema>;
 
+export const ExamPeriodSchema = z.enum(["midterm", "final"]);
+export type ExamPeriod = z.infer<typeof ExamPeriodSchema>;
+
+export const ExamDifficultySchema = z.enum(["basic", "sample_match", "hard", "weak_focus"]);
+export type ExamDifficulty = z.infer<typeof ExamDifficultySchema>;
+
 export const MockExamSchema = z.object({
   id: z.string(),
   courseId: z.string(),
   title: z.string(),
-  focusMode: z.enum(["exam_dna", "weak_nodes", "full"]),
+  focusMode: z.enum(["exam_dna", "weak_nodes", "full"]).optional(),
+  period: ExamPeriodSchema.optional(),
+  difficulty: ExamDifficultySchema.optional(),
+  questionCount: z.number().int().optional(),
+  basedOnSample: z.boolean().optional(),
+  sampleSource: z.string().nullable().optional(),
   durationMinutes: z.number().int(),
   questions: z.array(MockQuestionSchema),
+  flaggedIds: z.array(z.string()).optional(),
   status: z.enum(["READY", "SUBMITTED"]),
   score: z.number().nullable(),
   createdAt: z.string(),
 });
 export type MockExam = z.infer<typeof MockExamSchema>;
+
+export const GenerateMockExamRequestSchema = z.object({
+  period: ExamPeriodSchema,
+  difficulty: ExamDifficultySchema,
+  questionCount: z.number().int().min(1).max(50),
+  followSampleExam: z.boolean(),
+});
+export type GenerateMockExamRequest = z.infer<typeof GenerateMockExamRequestSchema>;
+
+export const SubmitMockExamResponseSchema = z.object({
+  examId: z.string(),
+  score: z.number(),
+  correctCount: z.number().int(),
+  totalCount: z.number().int(),
+});
+export type SubmitMockExamResponse = z.infer<typeof SubmitMockExamResponseSchema>;
+
+export const ChatChannelSchema = z.enum(["agent_orb", "qna", "lesson"]);
+export type ChatChannel = z.infer<typeof ChatChannelSchema>;
+
+export const LessonQuizSubmitResponseSchema = z.object({
+  lessonId: z.string(),
+  score: z.number(),
+  correctCount: z.number().int(),
+  totalCount: z.number().int(),
+});
+export type LessonQuizSubmitResponse = z.infer<typeof LessonQuizSubmitResponseSchema>;
+
+export const GamificationBadgeSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  subtitle: z.string(),
+  requirementDays: z.number().int(),
+  icon: z.enum(["flame", "zap", "award", "crown", "shield"]),
+  unlocked: z.boolean(),
+});
+export type GamificationBadge = z.infer<typeof GamificationBadgeSchema>;
+
+export const GamificationSummarySchema = z.object({
+  streakDays: z.number().int(),
+  dailyFocusMinutes: z.number().int(),
+  dailyRecallCompleted: z.number().int(),
+  dailyRecallGoal: z.number().int(),
+  badges: z.array(GamificationBadgeSchema),
+});
+export type GamificationSummary = z.infer<typeof GamificationSummarySchema>;
 
 export const ScheduleItemSchema = z.object({
   id: z.string(),

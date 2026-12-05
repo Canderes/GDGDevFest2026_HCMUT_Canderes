@@ -1,25 +1,46 @@
 # HANDOFF — M3: Frontend Interactive Canvas UI
 
 - **Module:** `M3 — Frontend Interactive Canvas UI`
-- **Owner:** Member 4 + AI (Prototype v3 — Team-Restructured Second Brain OS)
+- **Owner:** Member 4 + AI
 - **Cập nhật lần cuối:** 2026-12-05
-- **Nhánh Git đang làm:** Prototype v3 trong `frontend/`
-- **Trạng thái hiện tại:** `PROTOTYPE_V3_READY`
+- **Nhánh Git đang làm:** `feat/m3-contract-v2-sync`
+- **Trạng thái hiện tại:** `IN_REVIEW` (Sẵn sàng PR #1 vào `main` & bật `NEXT_PUBLIC_USE_MOCK=false` ngay khi M0/M1/M2 hoàn thiện Backend)
 
-## 1. Đã hoàn thành (Tái cấu trúc v3 theo thảo luận của cả Team)
-- **Màn hình Đăng nhập sinh động (`AuthLandingView.tsx`):** Ambient floating orbs, neural graph SVG, đăng nhập nhanh bằng tài khoản sinh viên / Google, có nút đăng xuất trong menu User để demo lại bất kỳ lúc nào.
-- **Top Bar chuẩn Wireframe 1 (`TopStatusBar.tsx`):** `Canderes.` bên trái; **Streak Pill kiểu LeetCode** (chỉ bung lịch 28 ngày nhỏ khi bấm vào) đặt cạnh chip **User** ở góc trên phải.
-- **Tab 1 — Tổng quan (`SecondBrainDashboard.tsx`):** Lời chào giữa màn hình; **Lịch cỡ lớn** bên trái kèm danh sách **Sự kiện sắp tới trên trường** bên dưới (scroll); cột **Progress tổng thể** vòng tròn bên phải link thẳng sang Tab 2.
-- **Tab 2 — Lịch & Kế hoạch (`CalendarPlanView.tsx`):** Cột trái là **bảng từng môn**, cột phải là **bộ lọc (`All` / từng môn)** + danh sách **Tasks** (bấm vào mở thẳng Tab 3 Workspace) + thanh trạng thái **Hoàn thành** ở cuối.
-- **Tab 3 — Workspace Học tập (`StudyWorkspaceView.tsx`):** Đã bỏ thanh chọn 3 phong cách, **tích hợp trọn vẹn cả 3 góc nhìn (Lý thuyết cốt lõi + Trực quan & Ví dụ + Thực chiến Đề thi)** vào 1 bài giảng liền mạch; khi bấm xác nhận đã học xong, **Quiz 4 câu bật lên dạng Pop-up đóng sách (che kín nền lý thuyết)** để kiểm tra độ hiểu thực sự rồi mới mở nút sang Concept tiếp theo.
-- **Tab 4 — Set Đề Thi AI (`ExamStudioView.tsx`):** Tab mới nằm ngay sau Workspace — chia rõ từng **Môn học** và phân loại **Đề Giữa kỳ / Đề Cuối kỳ**; tích hợp bảng cài đặt AI (mặc định bật **Bám sát đề mẫu**, tùy chỉnh dung lượng số câu/thời lượng & 4 mức độ khó) + trình làm bài có đồng hồ đếm ngược.
-- **Tab 5 — Database & Bản đồ Tri thức (`KnowledgeGraphCanvas.tsx`):** Hỗ trợ **Tải nguyên Thư mục (`webkitdirectory`) & nhiều file cùng lúc**, tự động nhận diện phân loại **Bài giảng / Đề thi / Đề cương** (`autoDetectDocType`) và cập nhật trực tiếp node + trọng số đề thi trên Graph.
-- **Tab 6 — Ôn tập Chủ động (`FlashcardDeckView.tsx`):** Nhiệm vụ Active Recall mỗi ngày + Huy hiệu chuỗi học + nút chuyển nhanh sang Tab 4 Set Đề Thi.
-- **Tab 7 — QnA kiểu Gemini (`QnaChatbotView.tsx`)** & **Tab 8 — Hồ sơ (`ProfileConfigView.tsx`)**.
+---
 
-## 2. Contract Change Requests gửi M0 (Khi bắt đầu triển khai Backend M1 & M2)
-- **M1:** Hỗ trợ nhận batch upload từ folder (`POST /api/v1/courses/{course_id}/documents/batch`) có cờ `doc_type="auto"` để backend phân loại tự động `slides` / `curr` / `exam`.
-- **M2:**
-  - `POST /api/v1/schedules/{schedule_id}/lesson-units` → Sinh bài giảng tổng hợp 3 phần + đúng 4 câu quiz đóng sách mỗi concept.
-  - Mở rộng `POST /api/v1/courses/{course_id}/mock-exams/generate` hỗ trợ thêm `period: "midterm"|"final"`, `difficulty: "basic"|"sample_match"|"hard"|"weak_focus"`, `follow_sample_exam: boolean`, `num_questions: int`.
-  - `GET /api/v1/gamification/badges` → Trạng thái Streak, Daily Active Recall và danh sách Huy hiệu.
+## 1. Đã hoàn thành
+
+### Đợt 1 — Prototype v3.1 (Đã khóa UI 8 màn hình)
+- **Màn hình Đăng nhập (`AuthLandingView.tsx`)**, **Top Bar (`TopStatusBar.tsx`)** có Streak Pill kiểu LeetCode & chip User.
+- **8 Tabs Second Brain OS:** Tổng quan (`SecondBrainDashboard.tsx`), Lịch & Kế hoạch (`CalendarPlanView.tsx`), Workspace Học tập + Pop-up Quiz 4 câu đóng sách (`StudyWorkspaceView.tsx`), Set Đề Thi AI (`ExamStudioView.tsx`), Database & GraphView (`KnowledgeGraphCanvas.tsx`), Active Recall & Huy hiệu (`FlashcardDeckView.tsx`), QnA kiểu Gemini (`QnaChatbotView.tsx`), Hồ sơ (`ProfileConfigView.tsx`).
+
+### Đợt 2 — Đồng bộ Contract v2, SOTA Reliability & Unit Tests (`feat/m3-contract-v2-sync`)
+- **Đồng bộ 100% REST & SSE Contract v2 (`camelCase`):**
+  - Mở rộng Zod schemas v2 trong `frontend/src/contracts/api.ts` (`ApiErrorEnvelope`, `AuthLoginResponse`, `CalendarEvent`, `BatchUploadResult`, `ExamPeriod`, `ExamDifficulty`, `GenerateMockExamRequest`, `SubmitMockExamResponse`, `LessonQuizSubmitResponse`, `GamificationSummary`).
+  - Tạo barrel `frontend/src/lib/sse-schema.ts` re-export từ `frontend/src/contracts/sse.ts` khớp đường dẫn trong `SPEC.md` & `contract-and-integration-check`.
+  - Chuẩn hóa toàn bộ `frontend/src/services/api-client.ts` & `mock-service.ts`: chuyển sạch `snake_case` cũ sang `camelCase` (`topK`, `activeNodeIds`, `brokenCode`, `parserError`, `questionCount`, `followSampleExam`), sửa route `GET /api/v1/flashcards/due?courseId=...`, bổ sung JWT Bearer (`POST /api/v1/auth/login`), batch upload (`<= 10 files`, `<= 15MB/file` theo `ISS-002`), `lessons`, `mock-exams` v2, `gamification`, `calendar/events` & `auto-plan`.
+- **Error Handling chuẩn chống crash UI:** Thêm `ApiClientError` + `formatApiErrorMessage` xử lý mượt `429`, `503`, `BUDGET_EXCEEDED`, `UPSTREAM_AI_ERROR`, `UNAUTHORIZED`, lỗi mạng trên toàn bộ views (`AgentChatPanel`, `HitlProposalCard`, `QnaChatbotView`, `KnowledgeGraphCanvas`, `StudyWorkspaceView`, `ExamStudioView`, `FlashcardDeckView`, `workspace-store`).
+- **Client-side Image Resizer (`frontend/src/lib/image-resizer.ts`):** Nén ảnh chụp vở viết tay về tối đa `1024px` chiều rộng (JPEG 80%) trước khi gửi Socratic Snap / QnA (theo Luật 04 & SPEC 2.5).
+- **Self-Healing Mermaid Helper (`frontend/src/lib/mermaid-helper.ts`):** Tách logic `parse → repair tối đa 1 lần → fallback Step Cards` ra khỏi `SelfHealingMermaid.tsx` và kiểm thử đầy đủ.
+- **Bộ Unit Tests & ESLint Config:** Thêm `frontend/vitest.config.ts`, `frontend/.eslintrc.json` và 4 file test (**21/21 tests PASS**: `sse.test.ts`, `mermaid-helper.test.ts`, `image-resizer.test.ts`, `api-client.test.ts`).
+
+---
+
+## 2. Bước tiếp theo cho Phiên làm việc sau
+1. Sau khi M0 duyệt và Squash & Merge PR `feat/m3-contract-v2-sync` vào `main`, đồng bộ với nhánh tích hợp Backend M0/M1/M2.
+2. Đặt `NEXT_PUBLIC_USE_MOCK=false` trong `frontend/.env.local` và chạy Smoke Test End-to-End (`http://localhost:3000` ↔ `http://localhost:8000`):
+   - Login JWT → Upload folder PDF thật → Polling trạng thái `UPLOADED → READY` → Graph Heatmap & Exam DNA thật.
+   - Chat Orb SSE + Action-on-Canvas (`HIGHLIGHT_GRAPH_NODES`, `RENDER_MERMAID`, HITL `PROPOSE_SCHEDULE` / `PROPOSE_FLASHCARDS`).
+   - Socratic Snap ảnh thật (đã nén `<= 1024px`) → Mock Exam AI + Submit cập nhật Heatmap → FSRS-6 review.
+
+---
+
+## 3. Lưu ý Kỹ thuật / Giả định Quan trọng
+- Giao diện Prototype v3.1 đã khóa UI **không bị thay đổi** về bố cục hay thẩm mỹ Frosted Dark Glassmorphism.
+- `frontend/src/services/api-client.ts` tự lưu JWT vào `sessionStorage` + bộ nhớ tạm sau `login()` và tự gắn header `Authorization: Bearer <token>` cho mọi request khi chạy Live Mode.
+- `multipart/form-data` upload file vẫn giữ khóa field `doc_type`, `file`, `files` (cho M1) và `problemStatement`, `codeText`, `conceptNodeId`, `image` (cho M2 Socratic Snap) khớp `specs/00-shared-contracts.md` v2.
+
+---
+
+## 4. Contract Change Requests gửi M0
+- *(Không có yêu cầu thay đổi mới — tất cả các đề xuất đợt 1 đã được M0 hợp nhất vào `specs/00-shared-contracts.md` v2).*

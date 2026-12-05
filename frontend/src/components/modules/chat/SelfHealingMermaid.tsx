@@ -3,6 +3,7 @@
 import React, { useEffect, useId, useState } from "react";
 import { AlertCircle, CheckCircle2, Code2, Sparkles } from "lucide-react";
 import { studyApi } from "@/services/api-client";
+import { extractMermaidFallbackSteps, renderMermaidWithSelfHealing } from "@/lib/mermaid-helper";
 
 interface SelfHealingMermaidProps {
   title: string;
@@ -29,25 +30,17 @@ export function SelfHealingMermaid({ title, code }: SelfHealingMermaidProps) {
           flowchart: { curve: "basis", htmlLabels: true },
         });
 
-        try {
-          await mermaid.parse(code);
-          const rendered = await mermaid.render(`mmd-${uniqueId}`, code);
-          if (!cancelled) {
-            setSvg(rendered.svg);
-            setActiveCode(code);
-            setStatus("ok");
-          }
-          return;
-        } catch (firstErr) {
-          const errMsg = firstErr instanceof Error ? firstErr.message : String(firstErr);
-          const repaired = await studyApi.repairMermaid(code, errMsg);
-          await mermaid.parse(repaired.repairedCode);
-          const rendered = await mermaid.render(`mmd-repaired-${uniqueId}`, repaired.repairedCode);
-          if (!cancelled) {
-            setSvg(rendered.svg);
-            setActiveCode(repaired.repairedCode);
-            setStatus("repaired");
-          }
+        const outcome = await renderMermaidWithSelfHealing(code, {
+          id: uniqueId,
+          parse: (src) => mermaid.parse(src),
+          render: (renderId, src) => mermaid.render(renderId, src),
+          repair: (broken, errMsg) => studyApi.repairMermaid(broken, errMsg),
+        });
+
+        if (!cancelled) {
+          setSvg(outcome.svg);
+          setActiveCode(outcome.code || code);
+          setStatus(outcome.status);
         }
       } catch {
         if (!cancelled) setStatus("fallback");
@@ -60,10 +53,7 @@ export function SelfHealingMermaid({ title, code }: SelfHealingMermaidProps) {
     };
   }, [code, uniqueId]);
 
-  const fallbackSteps = activeCode
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line && !line.startsWith("flowchart") && !line.startsWith("graph"));
+  const fallbackSteps = extractMermaidFallbackSteps(activeCode);
 
   return (
     <div className="my-2 overflow-hidden rounded-2xl border border-white/10 bg-black/35">
