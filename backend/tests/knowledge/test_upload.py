@@ -24,7 +24,7 @@ from db.seed import COURSE_CALC_ID, COURSE_DSA_ID, seed_demo_data
 from db.session import get_engine, get_session_factory, reset_engine
 from httpx import ASGITransport, AsyncClient
 from main import create_app
-from modules.knowledge.exam_dna import ExamDnaSchema, ExamQuestion
+from modules.knowledge.exam_dna import ExamDnaSchema, ExamQuestion, _mock_questions
 from modules.knowledge.graph import ConceptDraft, CourseGraphSchema, RelationDraft
 from modules.knowledge.parsing import extract_chunks
 from modules.knowledge.service import KnowledgeService
@@ -334,7 +334,7 @@ async def test_exam_dna_backfills_and_merges_report(live_client: AsyncClient, mo
         })
         assert response.status_code == 202, response.text
 
-    first = pdf_bytes("Question 1: Explain Merge Sort.\nQuestion 2: Implement Merge Sort for a small array.")
+    first = pdf_bytes("Problem 1: Explain Merge Sort.\nQuestion 2: Implement Merge Sort for a small array.")
     await upload("first-exam.pdf", "exam", first)
     assert (await live_client.get(f"{path}/documents")).json()[0]["status"] == "READY"
     empty = (await live_client.get(f"{path}/exam-dna")).json()
@@ -379,7 +379,7 @@ async def test_exam_dna_retries_and_validates_structured_questions(live_client: 
     parse = AsyncMock(wraps=extract_chunks)
     monkeypatch.setattr("modules.knowledge.pipeline.extract_chunks", parse)
     draft = ExamDnaSchema(questions=[
-        ExamQuestion(page=1, question_ref="Question 1", concept_keys=["avl_rotations", "outside_course"], question_type="Tự luận", bloom="apply"),
+        ExamQuestion(page=1, question_ref="Problem 1", concept_keys=["avl_rotations", "outside_course"], question_type="Tự luận", bloom="apply"),
         ExamQuestion(page=1, question_ref="1", concept_keys=["avl_rotations"], question_type="Tự luận", bloom="understand"),
         ExamQuestion(page=99, question_ref="2", concept_keys=["bst_fundamentals"], question_type="Tự luận", bloom="remember"),
     ])
@@ -406,6 +406,14 @@ async def test_exam_dna_retries_and_validates_structured_questions(live_client: 
     parse.assert_awaited_once()
     assert generate.await_count == 2
     assert all(call.kwargs["response_schema"] is ExamDnaSchema for call in generate.await_args_list)
+
+
+def test_exam_dna_mock_does_not_match_page_numbers_as_concepts() -> None:
+    draft = _mock_questions([(3, "Problem 1. [2 points] Explain Merge Sort.")], [
+        ("2", "2", "Page header"), ("merge_sort", "Merge Sort", "Sorting"),
+    ])
+    question, = draft.questions
+    assert (question.page, question.question_ref, question.concept_keys) == (3, "1", ["merge_sort"])
 
 
 async def test_m2_consumes_ingested_sources_and_exam_dna(live_client: AsyncClient) -> None:

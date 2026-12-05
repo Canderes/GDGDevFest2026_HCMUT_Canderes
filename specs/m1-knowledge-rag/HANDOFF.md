@@ -17,7 +17,7 @@
 
 ## 2. Việc cần làm tiếp theo
 1. M2 chọn override `get_knowledge_service` bằng stub trong test cô lập, hoặc ingest PDF fixture trong test tích hợp đòi citation/RAG. Ba ca cũ không còn nhận dữ liệu stub khi M1 được auto-load; xem Checkpoints. Không cần sửa hành vi trả nguồn của M1.
-2. Chạy lại Exam DNA với Gemini khi nhóm duyệt ngân sách: trên PDF MIT, mock chỉ nhận nhãn câu `Question`/`Câu`/`Q`, không nhận `Problem`, nên UI hiện 0 đề và không có hotspot dù cả hai file đã `READY`. Chưa kiểm tra upload trùng đồng thời trên PostgreSQL.
+2. Chạy lại Exam DNA với Gemini khi nhóm duyệt ngân sách. Nhánh follow-up đã nhận đủ 9 câu của Quiz 1 dạng `Problem`, nhưng mock không ghép được chủ đề và không tạo hotspot. Xem [kết quả smoke](./VERIFICATION-FOLLOWUP.md).
 
 ## 3. Lưu ý tích hợp cho phiên sau
 - Không sửa trực tiếp các bảng Nhóm C (của M2); chỉ ghi vào `documents`, `document_chunks`, `concept_nodes`, `concept_edges`, `exam_dna_reports`.
