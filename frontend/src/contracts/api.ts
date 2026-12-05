@@ -196,18 +196,17 @@ export const DocumentItemSchema = z.object({
 });
 export type DocumentItem = z.infer<typeof DocumentItemSchema>;
 
+export const BatchRejectedItemSchema = z.object({
+  index: z.number().int().optional(),
+  filename: z.string(),
+  code: z.string().optional(),
+  reason: z.string(),
+});
+export type BatchRejectedItem = z.infer<typeof BatchRejectedItemSchema>;
+
 export const BatchUploadResultSchema = z.object({
   items: z.array(DocumentItemSchema),
-  rejected: z
-    .array(
-      z.object({
-        index: z.number().int().optional(),
-        filename: z.string(),
-        code: z.string().optional(),
-        reason: z.string(),
-      })
-    )
-    .default([]),
+  rejected: z.array(BatchRejectedItemSchema).default([]),
 });
 export type BatchUploadResult = z.infer<typeof BatchUploadResultSchema>;
 

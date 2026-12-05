@@ -3,12 +3,26 @@
 - **Module:** `M3 — Frontend Interactive Canvas UI`
 - **Owner:** Member 4 + AI
 - **Cập nhật lần cuối:** 2026-12-05
-- **Nhánh Git đang làm:** `feat/m3-contract-v2-sync`
-- **Trạng thái hiện tại:** `DONE_V2_1_CORE_UI` (PR #1 đã merge + cập nhật UI theo Contract v2.1 ngay trên `main`)
+- **Nhánh Git đang làm:** `feat/m3-live-integration-polish`
+- **Trạng thái hiện tại:** `IN_REVIEW` (Hoàn tất 3 hạng mục Nhịp 1 M3 theo `specs/01-execution-plan-and-extensibility.md`)
 
 ---
 
 ## 1. Đã hoàn thành
+
+### Đợt 4 — Live API Polish, Ingestion Polling + `rejected[]` UI, Calendar Edit & Exam Trend Chart (`feat/m3-live-integration-polish`)
+- **Nối Live API chịu lỗi & Tự động Polling Ingestion (`workspace-store.tsx`, `lib/live-helpers.ts`):**
+  - Chuyển hydration ban đầu & per-course fetches sang `Promise.allSettled` để Frontend không bao giờ sập khi chạy `NEXT_PUBLIC_USE_MOCK=false` lúc M1/M2 đang ghép từng PR.
+  - Tự động **polling `GET /api/v1/courses/{id}/documents` mỗi 2.5s** khi có tệp ở trạng thái `UPLOADED | PARSING_PAGES | EMBEDDING_CHUNKS | EXTRACTING_GRAPH`; ngay khi chuyển `READY` sẽ tự động refresh `getCourseGraph` và `getExamDna`.
+  - Bổ sung `updateCalendarEvent`, `uploadCourseDocumentBatch`, `retryCourseDocument`, `refreshJournals`, và đồng bộ `updateScheduleStatus` + Auto-Journal khi chạy Live Mode.
+- **UI Batch Upload Partial Reject (`rejected[]`), State Machine Progress & Nút Retry (`KnowledgeGraphCanvas.tsx`, `mock-service.ts`):**
+  - Chuyển luồng upload folder/nhiều file sang `uploadCourseDocumentBatch(..., "auto")` khớp 100% Contract v2.1 (M1 PR #2).
+  - Hiển thị khung **Tệp bị bỏ qua (`rejected[]`)** kèm nhãn mã lỗi (`Quá 15MB`, `Quá 80 trang`, `PDF lỗi`, `Chạm hạn mức`, `AI tạm bận`) và lý do chi tiết; giữ nguyên các file hợp lệ vẫn tải lên bình thường.
+  - Hiển thị thanh tiến trình State Machine từng bước (`18% → 40% → 68% → 88% → 100%`), badge `Đã khử trùng lặp` (SHA-256) và nút **Thử lại** (`POST .../retry`) kèm thông báo lỗi khi `status === "FAILED"`.
+- **Sửa Sự kiện Lịch (`PATCH /calendar/events/{id}`) & Biểu đồ Tiến độ Exam Journal (`SecondBrainDashboard.tsx`, `ExamStudioView.tsx`):**
+  - Thêm nút **Chỉnh sửa (Pencil)** bên cạnh nút Xóa cho mọi sự kiện cục bộ trên Lịch, dùng chung modal Tạo/Sửa gọi `PATCH /api/v1/calendar/events/{id}`.
+  - Bổ sung **Biểu đồ SVG Đường Tiến bộ Điểm số (0–10)** có mốc mục tiêu 8.0/10, chấm màu theo mức điểm và điểm từng lần giải ngay trong panel **Exam Journal**; tự sync `getMockExams` & `refreshJournals()` (tránh tạo trùng journal) khi chạy Live Mode.
+- **Unit Tests mới (`frontend/src/lib/__tests__/live-helpers.test.ts`):** Tổng **5/5 files, 25/25 Vitest tests PASS**, `typecheck` 0 lỗi, `lint` 0 lỗi, `next build` (`output: "export"`) & `check_guardrails.py --module m3` PASS.
 
 ### Đợt 3 — Cập nhật UI & Client theo Contract v2.1 (Core Flow Focus)
 - **Đăng ký ban đầu & Context không tag (`AuthLandingView.tsx`, `ProfileConfigView.tsx`):** Thêm tab **Đăng ký ban đầu** tạo tài khoản + `backgroundSummary` + mục journal khởi đầu; bỏ 3 thẻ tag phong cách (`STYLES`) và tag chip yếu điểm, bổ sung **Nhật ký Học tập (`Learning Journal`)** ngay trong Tab Hồ sơ.

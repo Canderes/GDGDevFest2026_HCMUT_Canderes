@@ -24,6 +24,113 @@ import { formatApiErrorMessage, isMockMode, studyApi } from "@/services/api-clie
 import { INITIAL_MOCK_EXAMS } from "@/services/mock-data";
 import { useWorkspace } from "@/store/workspace-store";
 import { CourseSelectorDropdown } from "@/components/common/CourseSelectorDropdown";
+import { ExamTrendPoint, buildExamTrendPoints } from "@/lib/live-helpers";
+
+function ExamJournalTrendChart({ points }: { points: ExamTrendPoint[] }) {
+  if (points.length === 0) return null;
+
+  const width = 560;
+  const height = 140;
+  const padX = 34;
+  const padY = 20;
+  const innerW = width - padX * 2;
+  const innerH = height - padY * 2;
+
+  const coords = points.map((pt, idx) => {
+    const x = points.length === 1 ? padX + innerW / 2 : padX + (idx / (points.length - 1)) * innerW;
+    const y = padY + (1 - pt.score / 10) * innerH;
+    return { ...pt, x, y };
+  });
+
+  const polylinePoints = coords.map((c) => `${c.x},${c.y}`).join(" ");
+  const areaPoints = `${coords[0].x},${padY + innerH} ${polylinePoints} ${coords[coords.length - 1].x},${padY + innerH}`;
+  const targetY = padY + (1 - 8 / 10) * innerH;
+
+  return (
+    <div className="mt-4 rounded-2xl border border-white/10 bg-black/30 p-3.5">
+      <div className="mb-2 flex items-center justify-between text-[10px] text-stone-400">
+        <span className="font-semibold text-stone-200">Biểu đồ tiến bộ điểm số (thang 10)</span>
+        <span className="font-mono text-[#e6c87a]">Mục tiêu mốc 8.0/10</span>
+      </div>
+      <svg viewBox={`0 0 ${width} ${height}`} className="h-36 w-full overflow-visible">
+        <defs>
+          <linearGradient id="examTrendFill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#e6c87a" stopOpacity="0.32" />
+            <stop offset="100%" stopColor="#e6c87a" stopOpacity="0.02" />
+          </linearGradient>
+        </defs>
+
+        {/* Horizontal gridlines: 0, 5, 8 (target), 10 */}
+        {[0, 5, 10].map((v) => {
+          const y = padY + (1 - v / 10) * innerH;
+          return (
+            <g key={v}>
+              <line x1={padX} y1={y} x2={width - padX} y2={y} stroke="rgba(255,255,255,0.08)" strokeWidth="1" />
+              <text x={padX - 8} y={y + 3} textAnchor="end" fontSize="9" fill="#78716c" fontFamily="monospace">
+                {v}
+              </text>
+            </g>
+          );
+        })}
+
+        {/* Dashed 8.0 target line */}
+        <line
+          x1={padX}
+          y1={targetY}
+          x2={width - padX}
+          y2={targetY}
+          stroke="rgba(52,211,153,0.4)"
+          strokeDasharray="4 4"
+          strokeWidth="1"
+        />
+
+        {coords.length >= 2 && (
+          <>
+            <polygon points={areaPoints} fill="url(#examTrendFill)" />
+            <polyline
+              fill="none"
+              stroke="#e6c87a"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              points={polylinePoints}
+            />
+          </>
+        )}
+
+        {coords.map((c) => {
+          const dotColor = c.score >= 8 ? "#34d399" : c.score >= 5 ? "#e6c87a" : "#fb7185";
+          return (
+            <g key={c.id}>
+              <circle cx={c.x} cy={c.y} r="4.5" fill={dotColor} stroke="#111711" strokeWidth="2" />
+              <text
+                x={c.x}
+                y={Math.max(11, c.y - 9)}
+                textAnchor="middle"
+                fontSize="10"
+                fontWeight="700"
+                fill="#f4f6f2"
+                fontFamily="monospace"
+              >
+                {c.score}
+              </text>
+              <text
+                x={c.x}
+                y={height - 3}
+                textAnchor="middle"
+                fontSize="9"
+                fill="#a8a29e"
+                fontFamily="monospace"
+              >
+                L{c.attemptIndex} ({c.shortDate})
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
 
 type ExamPeriod = "midterm" | "final";
 type ExamDifficulty = "basic" | "sample_match" | "hard" | "weak_focus";
@@ -130,6 +237,7 @@ export function ExamStudioView() {
     documents,
     journals,
     addJournalEntry,
+    refreshJournals,
     updateNodeMastery,
     showToast,
   } = useWorkspace();
@@ -146,6 +254,8 @@ export function ExamStudioView() {
     [journals, activeCourseId]
   );
 
+  const examTrendPoints = useMemo(() => buildExamTrendPoints(courseExamJournals), [courseExamJournals]);
+
   const examProgressStats = useMemo(() => {
     const scored = courseExamJournals
       .map((j) => j.scoreSnapshot)
@@ -158,6 +268,39 @@ export function ExamStudioView() {
 
   const [examSets, setExamSets] = useState<ExamSetItem[]>(INITIAL_EXAM_SETS);
   const [periodTab, setPeriodTab] = useState<ExamPeriod>("midterm");
+
+  useEffect(() => {
+    if (isMockMode) return;
+    let cancelled = false;
+    void studyApi
+      .getMockExams(activeCourseId)
+      .then((liveExams) => {
+        if (cancelled || liveExams.length === 0) return;
+        const mapped: ExamSetItem[] = liveExams.map((ex) => ({
+          id: ex.id,
+          courseId: ex.courseId,
+          period: ex.period ?? "midterm",
+          title: ex.title,
+          difficulty: ex.difficulty ?? "sample_match",
+          questionCount: ex.questionCount ?? ex.questions.length,
+          durationMinutes: ex.durationMinutes,
+          basedOnSample: ex.basedOnSample ?? true,
+          sampleSource: ex.sampleSource ?? "Đề mẫu môn học",
+          lastScore: ex.score,
+          questions: ex.questions,
+        }));
+        setExamSets((prev) => [
+          ...mapped,
+          ...prev.filter((p) => p.courseId !== activeCourseId),
+        ]);
+      })
+      .catch(() => {
+        // Keep current list if M2 mock-exams router is not mounted yet
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeCourseId]);
 
   // AI Generator Settings
   const [genPeriod, setGenPeriod] = useState<ExamPeriod>("midterm");
@@ -318,16 +461,20 @@ export function ExamStudioView() {
     const inferredConfidence =
       score10 >= 9 ? 5 : score10 >= 7.5 ? 4 : score10 >= 6 ? 3 : score10 >= 4 ? 2 : 1;
 
-    await addJournalEntry({
-      courseId: runningExam.courseId,
-      mockExamId: runningExam.id,
-      entryType: "exam_reflection",
-      title: `Kết quả giải đề: ${runningExam.title.slice(0, 65)}`,
-      contentMd: summaryLine,
-      scoreSnapshot: score10,
-      confidenceLevel: inferredConfidence,
-      mistakeTags: weakTopics,
-    });
+    if (!isMockMode) {
+      await refreshJournals();
+    } else {
+      await addJournalEntry({
+        courseId: runningExam.courseId,
+        mockExamId: runningExam.id,
+        entryType: "exam_reflection",
+        title: `Kết quả giải đề: ${runningExam.title.slice(0, 65)}`,
+        contentMd: summaryLine,
+        scoreSnapshot: score10,
+        confidenceLevel: inferredConfidence,
+        mistakeTags: weakTopics,
+      });
+    }
     setAutoJournalSummary(summaryLine);
     showToast(`Hoàn thành bài thi (${pct}%) • Đã tự động cập nhật Heatmap & Exam Journal!`);
   };
@@ -844,20 +991,22 @@ export function ExamStudioView() {
                 Chưa có nhật ký giải đề cho môn này. Hoàn thành 1 đề ở trên — hệ thống sẽ tự động ghi nhận điểm số và lỗ hổng!
               </div>
             ) : (
-              <div className="mt-4 space-y-2.5">
-                {courseExamJournals
-                  .slice()
-                  .reverse()
-                  .map((entry) => (
-                    <div
-                      key={entry.id}
-                      className="rounded-2xl border border-white/10 bg-black/25 p-3.5"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <BookMarked className="h-3.5 w-3.5 text-[#e6c87a]" />
-                          <span className="text-xs font-bold text-stone-100">{entry.title}</span>
-                        </div>
+              <>
+                <ExamJournalTrendChart points={examTrendPoints} />
+                <div className="mt-4 space-y-2.5">
+                  {courseExamJournals
+                    .slice()
+                    .reverse()
+                    .map((entry) => (
+                      <div
+                        key={entry.id}
+                        className="rounded-2xl border border-white/10 bg-black/25 p-3.5"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <BookMarked className="h-3.5 w-3.5 text-[#e6c87a]" />
+                            <span className="text-xs font-bold text-stone-100">{entry.title}</span>
+                          </div>
                         <div className="flex items-center gap-2 font-mono text-[11px]">
                           {typeof entry.scoreSnapshot === "number" && (
                             <span className="rounded-lg bg-emerald-500/15 px-2 py-0.5 font-bold text-emerald-300">
@@ -886,7 +1035,8 @@ export function ExamStudioView() {
                       )}
                     </div>
                   ))}
-              </div>
+                </div>
+              </>
             )}
           </div>
         </div>

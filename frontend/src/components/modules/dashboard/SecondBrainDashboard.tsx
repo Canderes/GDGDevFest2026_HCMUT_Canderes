@@ -8,6 +8,7 @@ import {
   Clock,
   Flame,
   GraduationCap,
+  Pencil,
   Plus,
   RefreshCw,
   Sparkles,
@@ -66,6 +67,9 @@ interface DisplayCalendarEvent {
   id: string;
   date: string;
   time: string;
+  startTimeRaw?: string;
+  endTimeRaw?: string | null;
+  courseId?: string | null;
   title: string;
   description?: string;
   courseCode: string;
@@ -88,6 +92,7 @@ export function SecondBrainDashboard() {
     allSchedules,
     calendarEvents,
     createCalendarEvent,
+    updateCalendarEvent,
     deleteCalendarEvent,
     syncGoogleCalendar,
     setActiveTab,
@@ -96,9 +101,10 @@ export function SecondBrainDashboard() {
 
   const [selectedDay, setSelectedDay] = useState<number>(6);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
 
-  // Create Event Form State
+  // Create / Edit Event Form State
   const [evTitle, setEvTitle] = useState("");
   const [evDate, setEvDate] = useState("2026-12-06");
   const [evTime, setEvTime] = useState("19:30");
@@ -110,16 +116,35 @@ export function SecondBrainDashboard() {
 
   const openCreateModalForDay = (day: number) => {
     const padded = String(day).padStart(2, "0");
+    setEditingEventId(null);
+    setEvTitle("");
     setEvDate(`2026-12-${padded}`);
+    setEvTime("19:30");
+    setEvEndTime("21:00");
+    setEvType("study");
+    setEvCourseId("");
+    setEvDesc("");
     setShowCreateModal(true);
   };
 
-  const handleCreateEvent = async (e: React.FormEvent) => {
+  const openEditModal = (ev: DisplayCalendarEvent) => {
+    setEditingEventId(ev.id);
+    setEvTitle(ev.title);
+    setEvDate(ev.date);
+    setEvTime(ev.startTimeRaw ?? "19:30");
+    setEvEndTime(ev.endTimeRaw ?? "");
+    setEvType(ev.type);
+    setEvCourseId(ev.courseId ?? "");
+    setEvDesc(ev.description ?? "");
+    setShowCreateModal(true);
+  };
+
+  const handleSaveEvent = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!evTitle.trim()) return;
     setSavingEvent(true);
     try {
-      await createCalendarEvent({
+      const payload = {
         courseId: evCourseId || null,
         eventDate: evDate,
         eventTime: evTime,
@@ -127,7 +152,13 @@ export function SecondBrainDashboard() {
         title: evTitle.trim(),
         description: evDesc.trim(),
         eventType: evType,
-      });
+      };
+      if (editingEventId) {
+        await updateCalendarEvent(editingEventId, payload);
+      } else {
+        await createCalendarEvent(payload);
+      }
+      setEditingEventId(null);
       setEvTitle("");
       setEvDesc("");
       setShowCreateModal(false);
@@ -151,6 +182,9 @@ export function SecondBrainDashboard() {
       id: ev.id,
       date: ev.eventDate,
       time: ev.endTime ? `${ev.eventTime} – ${ev.endTime}` : ev.eventTime,
+      startTimeRaw: ev.eventTime,
+      endTimeRaw: ev.endTime ?? null,
+      courseId: ev.courseId ?? null,
       title: ev.title,
       description: ev.description,
       courseCode:
@@ -425,14 +459,24 @@ export function SecondBrainDashboard() {
                       </span>
                     )}
                     {ev.deletable && (
-                      <button
-                        type="button"
-                        onClick={() => deleteCalendarEvent(ev.id)}
-                        title="Xóa sự kiện"
-                        className="rounded-lg p-1.5 text-stone-500 transition hover:bg-rose-500/15 hover:text-rose-300"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(ev)}
+                          title="Chỉnh sửa sự kiện"
+                          className="rounded-lg p-1.5 text-stone-500 transition hover:bg-[#e6c87a]/15 hover:text-[#e6c87a]"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteCalendarEvent(ev.id)}
+                          title="Xóa sự kiện"
+                          className="rounded-lg p-1.5 text-stone-500 transition hover:bg-rose-500/15 hover:text-rose-300"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </>
                     )}
                   </div>
                 </div>
@@ -506,21 +550,26 @@ export function SecondBrainDashboard() {
         </div>
       </div>
 
-      {/* CREATE CALENDAR EVENT MODAL (Standalone Local DB + Ready for Google Calendar Sync) */}
+      {/* CREATE / EDIT CALENDAR EVENT MODAL (Standalone Local DB + Ready for Google Calendar Sync) */}
       {showCreateModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#060a07]/85 p-4 backdrop-blur-xl">
           <form
-            onSubmit={handleCreateEvent}
+            onSubmit={handleSaveEvent}
             className="glass-panel w-full max-w-md overflow-hidden rounded-[28px] border-[#e6c87a]/40 shadow-2xl"
           >
             <div className="flex items-center justify-between border-b border-white/10 px-6 py-4">
               <div>
-                <h3 className="text-base font-bold text-stone-50">Tạo Lịch &amp; Sự kiện mới</h3>
+                <h3 className="text-base font-bold text-stone-50">
+                  {editingEventId ? "Chỉnh sửa Sự kiện Lịch" : "Tạo Lịch & Sự kiện mới"}
+                </h3>
                 <p className="text-[11px] text-stone-400">Lưu vào cơ sở dữ liệu lịch riêng (có thể đồng bộ Google Calendar)</p>
               </div>
               <button
                 type="button"
-                onClick={() => setShowCreateModal(false)}
+                onClick={() => {
+                  setEditingEventId(null);
+                  setShowCreateModal(false);
+                }}
                 className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/5 text-stone-300 hover:bg-white/15"
               >
                 <X className="h-4 w-4" />
@@ -630,7 +679,13 @@ export function SecondBrainDashboard() {
                 className="inline-flex items-center gap-1.5 rounded-xl bg-[#e6c87a] px-5 py-2 text-xs font-bold text-[#131912] shadow transition hover:brightness-110 disabled:opacity-50"
               >
                 <Plus className="h-3.5 w-3.5" />
-                <span>{savingEvent ? "Đang lưu..." : "Lưu vào Lịch"}</span>
+                <span>
+                  {savingEvent
+                    ? "Đang lưu..."
+                    : editingEventId
+                      ? "Cập nhật Sự kiện"
+                      : "Lưu vào Lịch"}
+                </span>
               </button>
             </div>
           </form>

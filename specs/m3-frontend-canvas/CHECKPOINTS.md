@@ -8,7 +8,8 @@
 | `M3-CP2` | Interactive `graphView` (React Flow + Heatmap + Highlight pulse + Drawer) | `DONE` | `main` | Phản ứng trực tiếp với `HIGHLIGHT_GRAPH_NODES` |
 | `M3-CP3` | Chat Panel + Agent Tool Pills + HITL Cards + Self-Healing Mermaid (1-shot repair + fallback) | `DONE` | `main` | Đã tách `mermaid-helper.ts` + 5 unit tests |
 | `M3-CP4` | Docs Upload (State Machine UI + SHA-256 Dedup + Partial Batch `<=10 files`/`<=15MB`) + Hybrid Search + Exam DNA | `DONE` | `main` | Khớp 100% quyết định PR #2 M1 (`files`, `rejected[{index,filename,code,reason}]`) |
-| `M3-CP5` | Core Flow v2.1: Đăng ký/Onboarding + Profile Journal (không tag) + Lịch CRUD/Google Sync + Exam Journal (ẩn 2 tab P2) | `DONE` | `main` | Sẵn sàng kiểm tra toàn vẹn Localhost (`NEXT_PUBLIC_USE_MOCK=false`) |
+| `M3-CP5` | Core Flow v2.1: Đăng ký/Onboarding + Profile Journal (không tag) + Lịch CRUD/Google Sync + Exam Journal (ẩn 2 tab P2) | `DONE` | `main` | Đã merge nền tảng v2.1 |
+| `M3-CP6` | Nhịp 1 Live Integration Polish: Ingestion Polling + `rejected[]` UI + Retry `FAILED` + Calendar Edit (`PATCH`) + Exam Trend SVG Chart | `IN_REVIEW` | `feat/m3-live-integration-polish` | 25/25 Vitest tests PASS, static export build PASS, sẵn sàng nối Live Backend M0+M1+M2 |
 
 ## 2. Notes về Lỗi & Bài học Kỹ thuật (Error & Fix Log)
 

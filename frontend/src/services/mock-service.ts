@@ -356,12 +356,29 @@ export const mockStudyService: StudyApiClient = {
   },
 
   async uploadDocumentBatch(courseId, files, docType = "auto") {
+    const MAX_FILES = 10;
+    const MAX_BYTES = 15 * 1024 * 1024;
+    if (files.length === 0 || files.length > MAX_FILES) {
+      throw new Error(`Mỗi đợt chỉ hỗ trợ từ 1 đến ${MAX_FILES} tệp.`);
+    }
     const items: DocumentItem[] = [];
-    for (const f of files.slice(0, 10)) {
+    const rejected: Array<{ index: number; filename: string; code: "FILE_TOO_LARGE"; reason: string }> = [];
+
+    for (let idx = 0; idx < files.length; idx += 1) {
+      const f = files[idx];
+      if (f.size > MAX_BYTES) {
+        rejected.push({
+          index: idx,
+          filename: f.name,
+          code: "FILE_TOO_LARGE",
+          reason: "Vượt giới hạn 15MB/tệp",
+        });
+        continue;
+      }
       const uploaded = await this.uploadDocument(courseId, f, docType);
       items.push(uploaded);
     }
-    return { items, rejected: [] };
+    return { items, rejected };
   },
 
   async retryDocument(courseId, docId) {

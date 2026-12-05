@@ -24,19 +24,25 @@ import {
   MessageSquarePlus,
   PanelLeftClose,
   PanelLeftOpen,
+  RotateCcw,
   Search,
   Sparkles,
   UploadCloud,
   X,
 } from "lucide-react";
-import { DocType, SearchChunk } from "@/contracts/api";
+import { BatchRejectedItem, DocType, SearchChunk } from "@/contracts/api";
 import {
   MAX_BATCH_UPLOAD_FILES,
-  MAX_UPLOAD_FILE_BYTES,
   UploadFileInput,
   formatApiErrorMessage,
   studyApi,
 } from "@/services/api-client";
+import {
+  INGESTION_STAGE_META,
+  formatRejectedCodeLabel,
+  hasActiveIngestion,
+  isDocumentInProgress,
+} from "@/lib/live-helpers";
 import { useWorkspace } from "@/store/workspace-store";
 import { ConceptFlowNode, ConceptNodeCard } from "./ConceptNodeCard";
 
@@ -77,7 +83,8 @@ function DatabaseGraphInner() {
     highlightedNodeIds,
     selectedNodeId,
     setSelectedNodeId,
-    uploadCourseDocument,
+    uploadCourseDocumentBatch,
+    retryCourseDocument,
     highlightNodes,
     triggerChatPrompt,
     setActiveTab,
@@ -88,7 +95,9 @@ function DatabaseGraphInner() {
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [drawerTab, setDrawerTab] = useState<"upload" | "search" | "exam">("upload");
   const [uploading, setUploading] = useState(false);
-  const [batchSummary, setBatchSummary] = useState<Array<{ name: string; detected: DocType }> | null>(null);
+  const [retryingDocId, setRetryingDocId] = useState<string | null>(null);
+  const [batchSummary, setBatchSummary] = useState<Array<{ name: string; detected: DocType; deduplicated?: boolean }> | null>(null);
+  const [rejectedBatchItems, setRejectedBatchItems] = useState<BatchRejectedItem[]>([]);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<SearchChunk[]>([]);
@@ -164,39 +173,66 @@ function DatabaseGraphInner() {
 
   const ingestFileBatch = async (files: UploadFileInput[]) => {
     if (files.length === 0) return;
+    let toSend = files;
+    const extraRejected: BatchRejectedItem[] = [];
     if (files.length > MAX_BATCH_UPLOAD_FILES) {
       showToast(`Chỉ tải tối đa ${MAX_BATCH_UPLOAD_FILES} tệp mỗi lượt; đang xử lý ${MAX_BATCH_UPLOAD_FILES} tệp đầu tiên.`);
+      files.slice(MAX_BATCH_UPLOAD_FILES).forEach((f, idx) => {
+        extraRejected.push({
+          index: MAX_BATCH_UPLOAD_FILES + idx,
+          filename: f.name,
+          code: "VALIDATION_ERROR",
+          reason: `Vượt giới hạn ${MAX_BATCH_UPLOAD_FILES} tệp/đợt`,
+        });
+      });
+      toSend = files.slice(0, MAX_BATCH_UPLOAD_FILES);
     }
-    const validFiles = files.slice(0, MAX_BATCH_UPLOAD_FILES).filter((f) => {
-      if (f.size > MAX_UPLOAD_FILE_BYTES) {
-        showToast(`Bỏ qua "${f.name}" vì vượt quá giới hạn 15MB/tệp.`);
-        return false;
-      }
-      return true;
-    });
-    if (validFiles.length === 0) return;
 
     setUploading(true);
-    const classified: Array<{ name: string; detected: DocType }> = [];
+    setRejectedBatchItems([]);
     try {
-      for (const f of validFiles) {
-        const detected = autoDetectDocType(f.name);
-        classified.push({ name: f.name, detected });
-        await uploadCourseDocument(f, detected);
-      }
-      setBatchSummary(classified);
+      const result = await uploadCourseDocumentBatch(toSend, "auto");
+      const combinedRejected = [...result.rejected, ...extraRejected];
+      setRejectedBatchItems(combinedRejected);
+
+      const classified = result.items.map((item) => ({
+        name: item.filename,
+        detected: item.detectedDocType ?? item.docType ?? autoDetectDocType(item.filename),
+        deduplicated: item.deduplicated,
+      }));
+      setBatchSummary(classified.length > 0 ? classified : null);
+
       const examCnt = classified.filter((c) => c.detected === "exam").length;
       const slideCnt = classified.filter((c) => c.detected === "slides").length;
       const currCnt = classified.filter((c) => c.detected === "curr").length;
-      showToast(
-        `Tự nhận diện xong ${classified.length} tệp: ${slideCnt} Bài giảng • ${examCnt} Đề thi • ${currCnt} Đề cương → Đã cập nhật Graph!`
-      );
+      if (classified.length > 0 && combinedRejected.length > 0) {
+        showToast(
+          `Đã nhận ${classified.length} tệp (${slideCnt} Bài giảng • ${examCnt} Đề thi • ${currCnt} Đề cương) và bỏ qua ${combinedRejected.length} tệp không hợp lệ.`
+        );
+      } else if (classified.length > 0) {
+        showToast(
+          `Tự nhận diện xong ${classified.length} tệp: ${slideCnt} Bài giảng • ${examCnt} Đề thi • ${currCnt} Đề cương → Đã cập nhật Graph!`
+        );
+      } else if (combinedRejected.length > 0) {
+        showToast(`Có ${combinedRejected.length} tệp bị từ chối — xem chi tiết lý do bên dưới.`);
+      }
     } catch (err) {
       showToast(formatApiErrorMessage(err));
     } finally {
       setUploading(false);
     }
   };
+
+  const handleRetryDoc = async (docId: string) => {
+    setRetryingDocId(docId);
+    try {
+      await retryCourseDocument(docId);
+    } finally {
+      setRetryingDocId(null);
+    }
+  };
+
+  const isPollingLive = hasActiveIngestion(documents);
 
   const handleFilesSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const fileList = e.target.files;
@@ -370,47 +406,133 @@ function DatabaseGraphInner() {
 
                 {/* Recent Auto-Classification Summary */}
                 {batchSummary && (
-                  <div className="rounded-2xl border border-emerald-400/25 bg-emerald-950/25 p-2.5 space-y-1">
+                  <div className="space-y-1 rounded-2xl border border-emerald-400/25 bg-emerald-950/25 p-2.5">
                     <div className="text-[10px] font-bold text-emerald-300">Kết quả tự nhận diện gần nhất:</div>
                     {batchSummary.map((b, i) => (
                       <div key={i} className="flex items-center justify-between gap-2 text-[10px]">
                         <span className="truncate text-stone-200">{b.name}</span>
-                        <span className={`shrink-0 rounded px-1.5 py-0.5 font-bold ${DOC_TYPE_META[b.detected].cls}`}>
-                          {DOC_TYPE_META[b.detected].label}
-                        </span>
+                        <div className="flex shrink-0 items-center gap-1">
+                          {b.deduplicated && (
+                            <span className="rounded bg-white/10 px-1.5 py-0.5 text-[9px] text-stone-300">
+                              Trùng SHA-256
+                            </span>
+                          )}
+                          <span className={`rounded px-1.5 py-0.5 font-bold ${DOC_TYPE_META[b.detected].cls}`}>
+                            {DOC_TYPE_META[b.detected].label}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Partial Batch Reject Details (Contract v2.1 rejected[]) */}
+                {rejectedBatchItems.length > 0 && (
+                  <div className="space-y-1.5 rounded-2xl border border-rose-400/35 bg-rose-950/30 p-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-1 text-[10px] font-bold text-rose-200">
+                        <AlertTriangle className="h-3.5 w-3.5 text-rose-400" />
+                        Tệp bị bỏ qua ({rejectedBatchItems.length})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setRejectedBatchItems([])}
+                        className="text-[10px] text-stone-400 hover:text-stone-200"
+                      >
+                        Ẩn
+                      </button>
+                    </div>
+                    {rejectedBatchItems.map((item, idx) => (
+                      <div key={`${item.filename}-${idx}`} className="rounded-xl bg-black/30 px-2 py-1.5 text-[10px]">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate font-semibold text-stone-100">{item.filename}</span>
+                          <span className="shrink-0 rounded bg-rose-500/25 px-1.5 py-0.5 font-mono text-[9px] font-bold text-rose-200">
+                            {formatRejectedCodeLabel(item.code)}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 text-rose-200/80">{item.reason}</div>
                       </div>
                     ))}
                   </div>
                 )}
 
                 <div className="space-y-1.5 pt-1">
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-stone-400">
-                    Kho dữ liệu đang liên kết ({documents.length})
+                  <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-stone-400">
+                    <span>Kho dữ liệu đang liên kết ({documents.length})</span>
+                    {isPollingLive && (
+                      <span className="inline-flex items-center gap-1 normal-case text-[#e6c87a]">
+                        <Loader2 className="h-3 w-3 animate-spin" /> Đang đồng bộ tiến trình
+                      </span>
+                    )}
                   </div>
-                  {documents.map((doc) => (
-                    <div
-                      key={doc.id}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/25 px-2.5 py-2"
-                    >
-                      <div className="flex min-w-0 items-center gap-2">
-                        <FileText className="h-3.5 w-3.5 shrink-0 text-stone-400" />
-                        <div className="min-w-0">
-                          <div className="truncate text-[11px] font-medium text-stone-100">{doc.filename}</div>
-                          <div className="mt-0.5 flex items-center gap-1.5 text-[10px]">
-                            <span className={`rounded px-1.5 py-0.2 font-semibold ${DOC_TYPE_META[doc.docType].cls}`}>
-                              {DOC_TYPE_META[doc.docType].label}
-                            </span>
-                            <span className="text-stone-400">{doc.pageCount} trang</span>
+                  {documents.map((doc) => {
+                    const stageMeta = INGESTION_STAGE_META[doc.status];
+                    const inProgress = isDocumentInProgress(doc.status);
+                    return (
+                      <div
+                        key={doc.id}
+                        className="rounded-xl border border-white/10 bg-black/25 px-2.5 py-2"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <FileText className="h-3.5 w-3.5 shrink-0 text-stone-400" />
+                            <div className="min-w-0">
+                              <div className="truncate text-[11px] font-medium text-stone-100">{doc.filename}</div>
+                              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px]">
+                                <span className={`rounded px-1.5 py-0.2 font-semibold ${DOC_TYPE_META[doc.docType].cls}`}>
+                                  {DOC_TYPE_META[doc.docType].label}
+                                </span>
+                                <span className="text-stone-400">{doc.pageCount} trang</span>
+                                {doc.deduplicated && (
+                                  <span className="rounded bg-white/10 px-1.5 py-0.2 text-[9px] text-stone-300">
+                                    Đã khử trùng lặp
+                                  </span>
+                                )}
+                              </div>
+                            </div>
                           </div>
+
+                          {doc.status === "READY" ? (
+                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                          ) : doc.status === "FAILED" ? (
+                            <button
+                              type="button"
+                              onClick={() => void handleRetryDoc(doc.id)}
+                              disabled={retryingDocId === doc.id}
+                              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-rose-400/40 bg-rose-500/20 px-2 py-1 text-[10px] font-semibold text-rose-200 hover:bg-rose-500/30 disabled:opacity-50"
+                            >
+                              <RotateCcw className={`h-3 w-3 ${retryingDocId === doc.id ? "animate-spin" : ""}`} />
+                              <span>Thử lại</span>
+                            </button>
+                          ) : (
+                            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#e6c87a]" />
+                          )}
                         </div>
+
+                        {inProgress && (
+                          <div className="mt-2">
+                            <div className="mb-1 flex items-center justify-between text-[9px] text-[#f4dfa1]">
+                              <span>{stageMeta.label}...</span>
+                              <span className="font-mono">{stageMeta.progressPercent}%</span>
+                            </div>
+                            <div className="h-1 w-full overflow-hidden rounded-full bg-white/10">
+                              <div
+                                className="h-full rounded-full bg-[#e6c87a] transition-all duration-300"
+                                style={{ width: `${stageMeta.progressPercent}%` }}
+                              />
+                            </div>
+                          </div>
+                        )}
+
+                        {doc.status === "FAILED" && doc.errorMessage && (
+                          <div className="mt-1.5 rounded-lg bg-rose-500/10 px-2 py-1 text-[10px] text-rose-200">
+                            {doc.failedStep ? `[${doc.failedStep}] ` : ""}
+                            {doc.errorMessage}
+                          </div>
+                        )}
                       </div>
-                      {doc.status === "READY" ? (
-                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
-                      ) : (
-                        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#e6c87a]" />
-                      )}
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             )}
