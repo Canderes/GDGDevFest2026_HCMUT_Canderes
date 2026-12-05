@@ -8,6 +8,27 @@ from uuid import UUID
 
 from core.schemas import CamelModel
 
+# Locked shared upload limits (synchronized across M0, M1 CP1 & M3 PR #1)
+MAX_BATCH_UPLOAD_FILES = 10
+MAX_UPLOAD_FILE_BYTES = 15 * 1024 * 1024  # 15 MiB
+MAX_PDF_PAGES = 80
+
+BatchRejectCode = Literal[
+    "FILE_TOO_LARGE",
+    "TOO_MANY_PAGES",
+    "INVALID_PDF",
+    "BUDGET_EXCEEDED",
+    "UPSTREAM_AI_ERROR",
+    "STORAGE_ERROR",
+]
+
+
+class BatchRejectedItemDTO(CamelModel):
+    index: int
+    filename: str
+    code: BatchRejectCode
+    reason: str
+
 
 class SearchChunkDTO(CamelModel):
     chunk_id: UUID

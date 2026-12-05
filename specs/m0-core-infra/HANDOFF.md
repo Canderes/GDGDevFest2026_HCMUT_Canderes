@@ -4,10 +4,17 @@
 
 - **Module:** `M0 — Core Infra & Coordinator`
 - **Cập nhật lần cuối:** 2026-12-05
-- **Nhánh Git:** `feat/m0-core-scaffold` → merged `main`
-- **Trạng thái hiện tại:** `DONE_VERIFIED` (Core Infra `M0-CP1`..`M0-CP4` hoàn tất, mở khóa toàn bộ M1 & M2)
+- **Nhánh Git:** `feat/m0-contract-v2-1-core-flow` → merged `main`
+- **Trạng thái hiện tại:** `DONE_VERIFIED` (Contract **v2.1** đã chốt PR #2 M1, đồng bộ PR #1 M3, bổ sung Đăng ký/Onboarding, Calendar CRUD+Sync, Exam/Learning Journals & PyMuPDF/Pillow)
 
 ## 1. Đã hoàn thành
+- **Contract v2.1 & Quyết định PR #2 (M1) / PR #1 (M3):**
+  - Chốt cứng Batch Upload (`files`, `doc_type`, `MAX_BATCH_UPLOAD_FILES=10`, `MAX_UPLOAD_FILE_BYTES=15 MiB`, `MAX_PDF_PAGES=80`, response `400` / `202 {items, rejected[{index, filename, code, reason}]}` / `422|429|503`).
+  - Duyệt và cài sẵn `pymupdf>=1.24.0` + `Pillow>=10.4.0` vào `backend/requirements.txt` & `backend/pyproject.toml`.
+  - Đồng bộ `GET /api/v1/health` trả đủ cả trường phẳng (`budgetUsedUsd`, `budgetCapUsd`, `budgetTier`) khớp M3 Zod lẫn object `budget` chi tiết.
+  - Bổ sung Migration `0002_journals_onboarding_sync`: bảng `learning_journals` (Exam Progress Journal + User Reflections), cột `onboarding_completed` / `background_summary` / `google_calendar_connected` trên `user_profiles` (loại bỏ bắt buộc style tags), và cột đồng bộ Google Calendar (`source`, `external_event_id`, `sync_status`) trên `calendar_events`.
+  - Triển khai đủ endpoint M0 mới: `POST /api/v1/auth/register`, `POST /api/v1/profile/onboarding`, `PATCH/DELETE /api/v1/calendar/events/{id}`, `POST /api/v1/calendar/google/sync`, `GET/POST/PATCH/DELETE /api/v1/journals`, `GET /api/v1/journals/exam-progress`.
+  - Định hướng trọng tâm P0 Core Flow (Tabs 1–5 + Onboarding/Journals + Agent Orb); tạm hoãn đầu tư sâu 2 tính năng ngoài lề (Tab 6 Active Recall/Badges & Tab 7 QnA Socratic Snap → `P2 DEFERRED`); **kiểm thử toàn vẹn Localhost trước khi deploy**.
 - **Docker & Database (`docker-compose.yml`, `docker/postgres/init.sql`, `backend/db/`):**
   - PostgreSQL 16 + `pgvector` + `unaccent` (`immutable_unaccent`) + `pgcrypto`.
   - Đầy đủ **18 nhóm bảng chuẩn** theo `specs/00-shared-contracts.md` v2 (`backend/db/models.py`), tương thích cả PostgreSQL 16 (production/Docker) và SQLite async (unit test siêu tốc).

@@ -75,7 +75,9 @@ npm run dev
 ```
 Mở **`http://localhost:3000`**. Khi muốn nối thật với FastAPI, đổi `NEXT_PUBLIC_USE_MOCK=false` trong `frontend/.env.local`.
 
-### Bước 4: Deploy Cơ bản (Cloudflare Pages + Google Cloud Shell)
+### Bước 4: Deploy Cơ bản (Chỉ chạy SAU KHI kiểm tra toàn vẹn Localhost)
+> **Lưu ý quan trọng:** Toàn bộ các module M0–M3 bắt buộc phải chạy tích hợp và kiểm chứng toàn vẹn trên **Localhost (`docker compose` + FastAPI `:8000` + Next.js `:3000`)** trước, sau đó mới đẩy deploy lên **Cloudflare Pages + Google Cloud Run**.
+
 Xem hướng dẫn từng lệnh copy-paste tại **[deploy/CLOUD_SHELL_DEPLOY.md](./deploy/CLOUD_SHELL_DEPLOY.md)**.
 - **Chiến lược quản lý \$5 USD Credits / người:** Mỗi thành viên có \$5 trên GCP Project cá nhân để tự do test live khi cần; luôn giữ `MOCK_AI=true` trong unit test; riêng GCP Project Demo chung của nhóm được bảo vệ cứng ở mốc `BUDGET_HARD_CAP_USD=4.50` cho ngày chấm giải.
 
