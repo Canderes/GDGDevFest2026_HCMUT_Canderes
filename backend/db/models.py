@@ -19,6 +19,7 @@ from sqlalchemy import (
     Integer,
     Numeric,
     Text,
+    TypeDecorator,
     UniqueConstraint,
     Uuid,
 )
@@ -28,9 +29,33 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from db.base import Base
 
+class UuidListType(TypeDecorator):
+    """Native PostgreSQL UUID[] in production, JSON list of UUID strings in SQLite tests."""
+
+    impl = JSON
+    cache_ok = True
+
+    def load_dialect_impl(self, dialect: Any) -> Any:
+        if dialect.name == "postgresql":
+            return dialect.type_descriptor(ARRAY(PG_UUID(as_uuid=True)))
+        return dialect.type_descriptor(JSON())
+
+    def process_bind_param(self, value: Any, dialect: Any) -> Any:
+        if value is None:
+            return []
+        if dialect.name == "postgresql":
+            return [v if isinstance(v, uuid.UUID) else uuid.UUID(str(v)) for v in value]
+        return [str(v) for v in value]
+
+    def process_result_value(self, value: Any, dialect: Any) -> list[uuid.UUID]:
+        if not value:
+            return []
+        return [v if isinstance(v, uuid.UUID) else uuid.UUID(str(v)) for v in value]
+
+
 JSONType = JSONB().with_variant(JSON(), "sqlite")
 TextArrayType = ARRAY(Text).with_variant(JSON(), "sqlite")
-UuidArrayType = ARRAY(PG_UUID(as_uuid=True)).with_variant(JSON(), "sqlite")
+UuidArrayType = UuidListType()
 TsvectorType = TSVECTOR().with_variant(Text(), "sqlite")
 EmbeddingType = Vector(768).with_variant(JSON(), "sqlite")
 
