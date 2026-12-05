@@ -187,6 +187,19 @@ def _deterministic_embedding(text: str, output_dim: int = 768) -> list[float]:
     return [round(v / norm, 6) for v in values]
 
 
+def _strip_heavy_json_schema_bounds(node: Any) -> Any:
+    """Strip large array/string/numeric bounds that overflow Gemini's constrained-decoding state machine."""
+    if isinstance(node, dict):
+        return {
+            k: _strip_heavy_json_schema_bounds(v)
+            for k, v in node.items()
+            if k not in {"maxItems", "minItems", "maxLength", "minLength", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum"}
+        }
+    if isinstance(node, list):
+        return [_strip_heavy_json_schema_bounds(item) for item in node]
+    return node
+
+
 def _build_mock_schema_payload(schema_cls: type[BaseModel]) -> BaseModel:
     """Construct a valid minimal instance of any Pydantic v2 schema for MOCK_AI=true."""
     sample: dict[str, Any] = {}
@@ -382,9 +395,15 @@ class VertexGateway:
         }
         if request_payload.get("system_instruction"):
             config_kwargs["system_instruction"] = request_payload["system_instruction"]
-        if request_payload.get("response_schema") is not None:
+        schema_cls = request_payload.get("response_schema")
+        if schema_cls is not None:
             config_kwargs["response_mime_type"] = "application/json"
-            config_kwargs["response_schema"] = request_payload["response_schema"]
+            if isinstance(schema_cls, type) and issubclass(schema_cls, BaseModel):
+                config_kwargs["response_json_schema"] = _strip_heavy_json_schema_bounds(
+                    schema_cls.model_json_schema()
+                )
+            else:
+                config_kwargs["response_schema"] = schema_cls
         if request_payload.get("tools"):
             config_kwargs["tools"] = request_payload["tools"]
         elif request_payload.get("enable_code_execution"):
@@ -413,6 +432,14 @@ class VertexGateway:
 
         text_val = getattr(raw, "text", "") or ""
         parsed_val = getattr(raw, "parsed", None)
+        if schema_cls is not None and isinstance(schema_cls, type) and issubclass(schema_cls, BaseModel):
+            try:
+                if isinstance(parsed_val, dict):
+                    parsed_val = schema_cls.model_validate(parsed_val)
+                elif parsed_val is None and text_val.strip():
+                    parsed_val = schema_cls.model_validate_json(text_val)
+            except Exception:
+                parsed_val = None
         raw_content = None
         candidates = getattr(raw, "candidates", None)
         if candidates:
