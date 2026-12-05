@@ -112,7 +112,7 @@ def _append_citation(node: ConceptNode, filename: str, pages: list[int]) -> None
 
 async def extract_course_graph(session: AsyncSession, job: DocumentJob, gateway: VertexGateway) -> None:
     if job.doc_type not in {"curr", "slides"}:
-        return  # Exam-to-concept analysis belongs to CP5.
+        return
     chunks = (await session.execute(
         select(DocumentChunk.page_number, DocumentChunk.section_title, DocumentChunk.content)
         .where(DocumentChunk.document_id == job.id).order_by(DocumentChunk.page_number, DocumentChunk.id)

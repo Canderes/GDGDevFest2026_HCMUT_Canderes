@@ -1,5 +1,7 @@
 """CP1 API checks using temporary SQLite and local file storage."""
 
+import asyncio
+import json
 from collections.abc import AsyncIterator
 from datetime import datetime, timedelta
 from hashlib import sha256
@@ -18,13 +20,15 @@ from core.dependencies import reset_gateway
 from core.storage import LocalStorageAdapter
 from core.vertex_gateway import BudgetExceededError, GatewayResponse, UpstreamAIError, VertexGateway
 from db.base import Base
-from db.models import ConceptEdge, ConceptNode, DocumentChunk
+from db.models import ConceptEdge, ConceptNode, Course, DocumentChunk
 from db.seed import COURSE_CALC_ID, COURSE_DSA_ID, seed_demo_data
 from db.session import get_engine, get_session_factory, reset_engine
 from httpx import ASGITransport, AsyncClient
 from main import create_app
+from modules.knowledge.exam_dna import ExamDnaSchema, ExamQuestion, _mock_questions
 from modules.knowledge.graph import ConceptDraft, CourseGraphSchema, RelationDraft
 from modules.knowledge.parsing import extract_chunks
+from modules.knowledge.pipeline import process_document
 from modules.knowledge.service import KnowledgeService
 from PIL import Image
 from pymupdf.utils import insert_text, new_page
@@ -257,6 +261,36 @@ async def test_pipeline_retries_embedding_from_persisted_parsed_chunks(
     assert (await live_client.post(f"{DOCUMENTS_PATH}/{document_id}/retry")).status_code == 409
 
 
+async def test_concurrent_upload_only_starts_one_pipeline(
+    live_client: AsyncClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def mock_generation(*_args: object, **kwargs: object) -> GatewayResponse:
+        if kwargs.get("max_output_tokens") == 32:
+            await asyncio.sleep(0.05)  # Let the other request overlap first-touch classification.
+        return GatewayResponse(text="", mocked=True)
+
+    generate = AsyncMock(side_effect=mock_generation)
+    process = AsyncMock(wraps=process_document)
+    monkeypatch.setattr(VertexGateway, "generate_text", generate)
+    monkeypatch.setattr("modules.knowledge.router.process_document", process)
+    data = pdf_bytes("AVL tree rotations preserve the in-order traversal of a search tree.")
+    responses = await asyncio.gather(*[
+        live_client.post(DOCUMENTS_PATH, files={"file": (name, data, "application/pdf")})
+        for name in ("doc1.pdf", "doc2.pdf")
+    ])
+    assert [response.status_code for response in responses] == [202, 202]
+    a, b = [response.json() for response in responses]
+    assert a["id"] == b["id"] and a["deduplicated"] != b["deduplicated"]
+    process.assert_awaited_once()
+    assert sum(call.kwargs.get("max_output_tokens") == 32 for call in generate.await_args_list) == 1
+    listing = await live_client.get(DOCUMENTS_PATH)
+    row, = listing.json()
+    assert row["id"] == a["id"] and row["status"] == "READY"
+    assert list((tmp_path / "uploads" / str(COURSE_DSA_ID)).iterdir()) == [
+        tmp_path / "uploads" / str(COURSE_DSA_ID) / row["id"],
+    ]
+
+
 async def test_hybrid_search_returns_vietnamese_pdf_citations(live_client: AsyncClient) -> None:
     with pymupdf.open() as document:
         page = new_page(document)
@@ -313,3 +347,123 @@ async def test_graph_merges_sources_and_prerequisite_lookup_stops_at_cycle(
         service = KnowledgeService(session, VertexGateway())
         assert [node.id for node in await service.get_prerequisite_chain(COURSE_DSA_ID, b.id)] == [a.id]
         assert await service.get_exam_dna(COURSE_DSA_ID) is None
+
+
+async def test_exam_dna_backfills_and_merges_report(live_client: AsyncClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    course_id = uuid4()
+    async with get_session_factory()() as session:
+        seed = await session.get(Course, COURSE_DSA_ID)
+        assert seed is not None
+        session.add(Course(id=course_id, user_id=seed.user_id, code="TEST-DNA", title="Exam DNA test"))
+        await session.commit()
+    path = f"/api/v1/courses/{course_id}"
+    generate = AsyncMock(return_value=GatewayResponse(text="", mocked=True))
+    monkeypatch.setattr(VertexGateway, "generate_text", generate)
+
+    async def upload(filename: str, kind: str, pdf: bytes) -> None:
+        response = await live_client.post(f"{path}/documents", data={"doc_type": kind}, files={
+            "file": (filename, pdf, "application/pdf"),
+        })
+        assert response.status_code == 202, response.text
+
+    first = pdf_bytes("Problem 1: Explain Merge Sort.\nQuestion 2: Implement Merge Sort for a small array.")
+    await upload("first-exam.pdf", "exam", first)
+    assert (await live_client.get(f"{path}/documents")).json()[0]["status"] == "READY"
+    empty = (await live_client.get(f"{path}/exam-dna")).json()
+    assert empty["analyzedExamsCount"] == 0 and empty["chapterWeights"] == []
+    generate.assert_not_awaited()
+
+    await upload("notes.pdf", "slides", pdf_bytes(
+        "Merge Sort\nA divide and conquer sorting algorithm with a stable merge."
+    ))
+    backfill = (await live_client.get(f"{path}/exam-dna")).json()
+    assert backfill["analyzedExamsCount"] == 1 and backfill["chapterWeights"][0]["weightPercent"] == 100
+    assert backfill["bloomDistribution"] == {"remember": 0, "understand": 50, "apply": 50, "analyze": 0}
+    assert datetime.fromisoformat(backfill["updatedAt"])
+
+    await upload("second-exam.pdf", "exam", pdf_bytes("Question 1: Analyze an unrelated algorithm in detail."))
+    report_response = await live_client.get(f"{path}/exam-dna")
+    assert report_response.status_code == 200, report_response.text
+    report = report_response.json()
+    assert set(report) == {
+        "courseId", "analyzedExamsCount", "updatedAt", "chapterWeights", "bloomDistribution", "strategicAdvice",
+    }
+    assert report["analyzedExamsCount"] == 2
+    assert report["chapterWeights"][0]["topConceptKeys"] == ["merge_sort"]
+    assert sum(chapter["weightPercent"] for chapter in report["chapterWeights"]) == 100
+    node, = (await live_client.get(f"{path}/graph")).json()["nodes"]
+    assert node["examWeight"] == pytest.approx(2 / 3) and node["isExamHotspot"] is True
+    async with get_session_factory()() as session:
+        service_report = await KnowledgeService(session, VertexGateway()).get_exam_dna(course_id)
+        assert service_report is not None and service_report.analyzed_exams_count == 2
+        assert service_report.summary["chapterWeights"] == report["chapterWeights"]
+        assert "_examAnalyses" not in service_report.summary
+
+    await upload("duplicate.pdf", "exam", first)
+    assert generate.await_count == 3  # One graph call, two exam calls; duplicate has no call.
+    assert (await live_client.get(f"{path}/exam-dna")).json() == report
+    assert (await live_client.get(f"/api/v1/courses/{COURSE_DSA_ID}/exam-dna")).json()["analyzedExamsCount"] == 0
+    headers = {"Authorization": f"Bearer {create_access_token(uuid4(), 'other@example.test')}"}
+    assert (await live_client.get(f"{path}/exam-dna", headers=headers)).status_code == 404
+
+
+async def test_exam_dna_retries_and_validates_structured_questions(live_client: AsyncClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    parse = AsyncMock(wraps=extract_chunks)
+    monkeypatch.setattr("modules.knowledge.pipeline.extract_chunks", parse)
+    draft = ExamDnaSchema(questions=[
+        ExamQuestion(page=1, question_ref="Problem 1", concept_keys=["avl_rotations", "outside_course"], question_type="Tự luận", bloom="apply"),
+        ExamQuestion(page=1, question_ref="1", concept_keys=["avl_rotations"], question_type="Tự luận", bloom="understand"),
+        ExamQuestion(page=99, question_ref="2", concept_keys=["bst_fundamentals"], question_type="Tự luận", bloom="remember"),
+    ])
+    generate = AsyncMock(side_effect=[UpstreamAIError("Simulated failure", status_code=503), GatewayResponse(text="", parsed=draft)])
+    monkeypatch.setattr(VertexGateway, "generate_text", generate)
+    upload = await live_client.post(DOCUMENTS_PATH, data={"doc_type": "exam"}, files={
+        "file": ("exam.pdf", pdf_bytes("Question 1: Compute the AVL rotations and show your work."), "application/pdf"),
+    })
+    assert upload.status_code == 202, upload.text
+    failed, = (await live_client.get(DOCUMENTS_PATH)).json()
+    assert (failed["status"], failed["failedStep"]) == ("FAILED", "EXTRACTING_GRAPH")
+    path = f"/api/v1/courses/{COURSE_DSA_ID}"
+    assert (await live_client.get(f"{path}/exam-dna")).json()["analyzedExamsCount"] == 0
+    retry = await live_client.post(f"{DOCUMENTS_PATH}/{upload.json()['id']}/retry")
+    assert retry.status_code == 202, retry.text
+    assert (await live_client.get(DOCUMENTS_PATH)).json()[0]["status"] == "READY"
+    report = (await live_client.get(f"{path}/exam-dna")).json()
+    assert report["analyzedExamsCount"] == 1
+    assert report["bloomDistribution"] == {"remember": 0, "understand": 0, "apply": 100, "analyze": 0}
+    assert report["chapterWeights"][0]["topConceptKeys"] == ["avl_rotations"]
+    nodes = {node["conceptKey"]: node for node in (await live_client.get(f"{path}/graph")).json()["nodes"]}
+    assert nodes["avl_rotations"]["examWeight"] == 1 and nodes["avl_rotations"]["isExamHotspot"] is True
+    assert nodes["bst_fundamentals"]["examWeight"] == 0 and nodes["bst_fundamentals"]["isExamHotspot"] is False
+    parse.assert_awaited_once()
+    assert generate.await_count == 2
+    assert all(call.kwargs["response_schema"] is ExamDnaSchema for call in generate.await_args_list)
+
+
+def test_exam_dna_mock_does_not_match_page_numbers_as_concepts() -> None:
+    draft = _mock_questions([(3, "Problem 1. [2 points] Explain Merge Sort.")], [
+        ("2", "2", "Page header"), ("merge_sort", "Merge Sort", "Sorting"),
+    ])
+    question, = draft.questions
+    assert (question.page, question.question_ref, question.concept_keys) == (3, "1", ["merge_sort"])
+
+
+async def test_m2_consumes_ingested_sources_and_exam_dna(live_client: AsyncClient) -> None:
+    filename = "sample-midterm.pdf"
+    uploaded = await live_client.post(DOCUMENTS_PATH, data={"doc_type": "exam"}, files={
+        "file": (filename, pdf_bytes("Question 1: Explain AVL rotations for an imbalanced AVL tree."), "application/pdf"),
+    })
+    assert uploaded.status_code == 202, uploaded.text
+    path = f"/api/v1/courses/{COURSE_DSA_ID}"
+    chat = await live_client.post(f"{path}/chat/stream", json={"message": "AVL rotations", "channel": "agent_orb"})
+    assert chat.status_code == 200, chat.text
+    events = [json.loads(line.removeprefix("data: ")) for line in chat.text.splitlines() if line.startswith("data: ")]
+    assert any(
+        citation["file"] == filename and citation["page"] == 1
+        for event in events if event["type"] == "citation" for citation in event["items"]
+    )
+    exam = await live_client.post(f"{path}/mock-exams/generate", json={
+        "period": "midterm", "difficulty": "sample_match", "questionCount": 6, "followSampleExam": True,
+    })
+    assert exam.status_code == 201, exam.text
+    assert exam.json()["basedOnSample"] is True and exam.json()["sampleSource"] == "Exam DNA (1 đề mẫu)"

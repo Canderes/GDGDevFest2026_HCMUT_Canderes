@@ -12,9 +12,10 @@ from core.schemas import AppError
 from core.vertex_gateway import VertexGateway
 from db.models import Course, Document, DocumentChunk
 from db.session import get_session_factory
-from sqlalchemy import delete, null, select, update
+from sqlalchemy import delete, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from .exam_dna import analyze_exam_dna
 from .graph import extract_course_graph
 from .parsing import extract_chunks
 from .schemas import EMBED_DIM
@@ -70,12 +71,13 @@ async def _parse(session: AsyncSession, job: DocumentJob, storage: StorageAdapte
     chunks = await extract_chunks(data, course=job.course_title, filename=job.filename, user_id=job.user_id, gateway=gateway)
     # Replace the parsed chunks and advance together so retry never sees a half-written parse.
     await session.execute(delete(DocumentChunk).where(DocumentChunk.document_id == job.id))
-    session.add_all([
-        DocumentChunk(
-            document_id=job.id, course_id=job.course_id, page_number=chunk.page,
-            section_title=chunk.section, contextual_prefix=chunk.prefix, content=chunk.content,
-            embedding=null(),  # Pending in both PostgreSQL and the SQLite JSON variant.
-        ) for chunk in chunks
+    # Bulk insert only fields we own. PostgreSQL generates content_tsv; the
+    # shared ORM mapping does not mark it as generated. Omitted embedding is SQL NULL.
+    await session.execute(insert(DocumentChunk), [
+        {
+            "document_id": job.id, "course_id": job.course_id, "page_number": chunk.page,
+            "section_title": chunk.section, "contextual_prefix": chunk.prefix, "content": chunk.content,
+        } for chunk in chunks
     ])
     await _set_stage(session, job, "EMBEDDING_CHUNKS")
 
@@ -118,11 +120,17 @@ async def process_document(document_id: UUID, storage: StorageAdapterProtocol, g
             if stage == "EMBEDDING_CHUNKS":
                 await _embed(session, job, gateway)
                 stage = "EXTRACTING_GRAPH"
-            await extract_course_graph(session, job, gateway)
-            await _set_stage(session, job, "READY")
+            if job.doc_type == "exam":
+                await analyze_exam_dna(session, gateway, course_id=job.course_id, user_id=job.user_id, active_exam=job.id)
+            else:
+                await extract_course_graph(session, job, gateway)
+                await _set_stage(session, job, "READY")
         except Exception as exc:
             await session.rollback()
-            reason = _STEP_ERRORS[stage]
+            reason = (
+                "Không phân tích được đề thi."
+                if stage == "EXTRACTING_GRAPH" and job.doc_type == "exam" else _STEP_ERRORS[stage]
+            )
             if isinstance(exc, AppError) and exc.code == "BUDGET_EXCEEDED":
                 reason += " Đã hết ngân sách AI."
             elif isinstance(exc, AppError) and exc.code == "UPSTREAM_AI_ERROR":
@@ -133,3 +141,10 @@ async def process_document(document_id: UUID, storage: StorageAdapterProtocol, g
                 .values(status="FAILED", failed_step=stage, error_message=reason)
             )
             await session.commit()
+            return
+        if job.doc_type in {"curr", "slides"}:
+            try:
+                await analyze_exam_dna(session, gateway, course_id=job.course_id, user_id=job.user_id)
+            except Exception as exc:
+                await session.rollback()
+                logger.warning("Exam DNA backfill for course %s failed (%s)", job.course_id, type(exc).__name__)
