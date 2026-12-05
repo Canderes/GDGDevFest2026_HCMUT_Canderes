@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 import {
+  BatchUploadResult,
   CalendarEvent,
   CalendarEventType,
   Course,
@@ -16,6 +17,7 @@ import {
   JournalEntryType,
   MockExam,
   ScheduleItem,
+  UploadDocType,
   UserProfile,
   computeHeatmapColor,
 } from "@/contracts/api";
@@ -26,6 +28,7 @@ import {
   setAuthToken,
   studyApi,
 } from "@/services/api-client";
+import { hasActiveIngestion, isDocumentInProgress } from "@/lib/live-helpers";
 
 export type WorkspaceTab =
   | "dashboard" // Tab 1: Lịch lớn + Sự kiện sắp tới + Progress tổng thể
@@ -89,6 +92,18 @@ interface WorkspaceContextValue {
     description?: string;
     eventType: CalendarEventType;
   }) => Promise<void>;
+  updateCalendarEvent: (
+    eventId: string,
+    payload: Partial<{
+      courseId: string | null;
+      eventDate: string;
+      eventTime: string;
+      endTime: string | null;
+      title: string;
+      description: string;
+      eventType: CalendarEventType;
+    }>
+  ) => Promise<void>;
   deleteCalendarEvent: (eventId: string) => Promise<void>;
   syncGoogleCalendar: (connectDemo?: boolean) => Promise<GoogleCalendarSyncResponse>;
   addJournalEntry: (payload: {
@@ -102,6 +117,7 @@ interface WorkspaceContextValue {
     mistakeTags?: string[];
   }) => Promise<void>;
   deleteJournalEntry: (journalId: string) => Promise<void>;
+  refreshJournals: () => Promise<void>;
   setActiveCourseId: (id: string) => void;
   setActiveTab: (tab: WorkspaceTab) => void;
   openTaskInWorkspace: (taskId: string, courseId?: string) => void;
@@ -114,6 +130,11 @@ interface WorkspaceContextValue {
   showToast: (msg: string) => void;
   updateProfileState: (next: UserProfile) => Promise<void>;
   uploadCourseDocument: (file: UploadFileInput, docType: DocType) => Promise<DocumentItem>;
+  uploadCourseDocumentBatch: (
+    files: UploadFileInput[],
+    docType?: UploadDocType
+  ) => Promise<BatchUploadResult>;
+  retryCourseDocument: (docId: string) => Promise<DocumentItem | null>;
   updateNodeMastery: (nodeId: string, attemptScore: number, alpha?: number) => void;
   addScheduleItemsFromProposal: (
     proposalId: string,
@@ -171,69 +192,128 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     }, 3500);
   };
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const [h, p, c, sch, evs, jrs] = await Promise.all([
-          studyApi.getHealth(),
-          studyApi.getProfile(),
-          studyApi.getCourses(),
-          studyApi.getSchedules(),
-          studyApi.getCalendarEvents(),
-          studyApi.getJournals(),
-        ]);
-        setHealth(h);
-        setProfile(p);
-        setCourses(c);
-        setSchedules(sch);
-        setCalendarEvents(evs);
-        setJournals(jrs);
+  const hydrateWorkspaceData = async () => {
+    try {
+      const [hRes, pRes, cRes, schRes, evsRes, jrsRes] = await Promise.allSettled([
+        studyApi.getHealth(),
+        studyApi.getProfile(),
+        studyApi.getCourses(),
+        studyApi.getSchedules(),
+        studyApi.getCalendarEvents(),
+        studyApi.getJournals(),
+      ]);
 
-        const loadedDocs: Record<string, DocumentItem[]> = {};
-        const loadedGraphs: Record<string, CourseGraph> = {};
-        const loadedDna: Record<string, ExamDnaReport> = {};
-        const loadedFcs: Record<string, Flashcard[]> = {};
-        const loadedMocks: Record<string, MockExam> = {};
-
-        await Promise.all(
-          c.map(async (course) => {
-            const [docs, g, dna, fcs, mock] = await Promise.all([
-              studyApi.getDocuments(course.id),
-              studyApi.getCourseGraph(course.id),
-              studyApi.getExamDna(course.id),
-              studyApi.getFlashcards(course.id),
-              studyApi.getMockExam(course.id),
-            ]);
-            loadedDocs[course.id] = docs;
-            loadedGraphs[course.id] = g;
-            loadedDna[course.id] = dna;
-            loadedFcs[course.id] = fcs;
-            loadedMocks[course.id] = mock;
-          })
-        );
-
-        setDocumentsByCourse(loadedDocs);
-        setGraphsByCourse(loadedGraphs);
-        setExamDnaByCourse(loadedDna);
-        setFlashcardsByCourse(loadedFcs);
-        setMockByCourse(loadedMocks);
-      } catch (err) {
-        showToast(formatApiErrorMessage(err));
+      if (hRes.status === "fulfilled") setHealth(hRes.value);
+      if (pRes.status === "fulfilled") setProfile(pRes.value);
+      const loadedCourses = cRes.status === "fulfilled" ? cRes.value : [];
+      if (cRes.status === "fulfilled") {
+        setCourses(loadedCourses);
+        if (loadedCourses.length > 0 && !loadedCourses.some((x) => x.id === activeCourseId)) {
+          setActiveCourseId(loadedCourses[0].id);
+        }
       }
-    })();
+      if (schRes.status === "fulfilled") setSchedules(schRes.value);
+      if (evsRes.status === "fulfilled") setCalendarEvents(evsRes.value);
+      if (jrsRes.status === "fulfilled") setJournals(jrsRes.value);
+
+      const loadedDocs: Record<string, DocumentItem[]> = {};
+      const loadedGraphs: Record<string, CourseGraph> = {};
+      const loadedDna: Record<string, ExamDnaReport> = {};
+      const loadedFcs: Record<string, Flashcard[]> = {};
+      const loadedMocks: Record<string, MockExam> = {};
+
+      await Promise.all(
+        loadedCourses.map(async (course) => {
+          const [docsR, gR, dnaR, fcsR, mockR] = await Promise.allSettled([
+            studyApi.getDocuments(course.id),
+            studyApi.getCourseGraph(course.id),
+            studyApi.getExamDna(course.id),
+            studyApi.getFlashcards(course.id),
+            studyApi.getMockExam(course.id),
+          ]);
+          if (docsR.status === "fulfilled") loadedDocs[course.id] = docsR.value;
+          if (gR.status === "fulfilled") loadedGraphs[course.id] = gR.value;
+          if (dnaR.status === "fulfilled") loadedDna[course.id] = dnaR.value;
+          if (fcsR.status === "fulfilled") loadedFcs[course.id] = fcsR.value;
+          if (mockR.status === "fulfilled") loadedMocks[course.id] = mockR.value;
+        })
+      );
+
+      setDocumentsByCourse(loadedDocs);
+      setGraphsByCourse(loadedGraphs);
+      setExamDnaByCourse(loadedDna);
+      setFlashcardsByCourse(loadedFcs);
+      setMockByCourse(loadedMocks);
+    } catch (err) {
+      showToast(formatApiErrorMessage(err));
+    }
+  };
+
+  useEffect(() => {
+    void hydrateWorkspaceData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Automatic Live Ingestion Polling (UPLOADED -> PARSING -> EMBEDDING -> GRAPH -> READY)
+  const activeCourseDocs = documentsByCourse[activeCourseId] ?? [];
+  const shouldPollIngestion = !isMockMode && isAuthenticated && hasActiveIngestion(activeCourseDocs);
+
+  useEffect(() => {
+    if (!shouldPollIngestion) return;
+    let cancelled = false;
+    const pollId = window.setInterval(async () => {
+      try {
+        const latestDocs = await studyApi.getDocuments(activeCourseId);
+        if (cancelled) return;
+
+        let becameReady = false;
+        setDocumentsByCourse((prev) => {
+          const prevDocs = prev[activeCourseId] ?? [];
+          const prevStatusMap = new Map(prevDocs.map((d) => [d.id, d.status]));
+          becameReady = latestDocs.some(
+            (d) => d.status === "READY" && prevStatusMap.has(d.id) && isDocumentInProgress(prevStatusMap.get(d.id)!)
+          );
+          return { ...prev, [activeCourseId]: latestDocs };
+        });
+
+        if (becameReady) {
+          const [gR, dnaR] = await Promise.allSettled([
+            studyApi.getCourseGraph(activeCourseId),
+            studyApi.getExamDna(activeCourseId),
+          ]);
+          if (!cancelled && gR.status === "fulfilled") {
+            setGraphsByCourse((prev) => ({ ...prev, [activeCourseId]: gR.value }));
+          }
+          if (!cancelled && dnaR.status === "fulfilled") {
+            setExamDnaByCourse((prev) => ({ ...prev, [activeCourseId]: dnaR.value }));
+          }
+          showToast("Tài liệu đã xử lý xong — Bản đồ Tri thức & Exam DNA đã được cập nhật!");
+        }
+      } catch {
+        // Silent retry on transient polling errors
+      }
+    }, 2500);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(pollId);
+    };
+  }, [shouldPollIngestion, activeCourseId]);
 
   const login = (email?: string) => {
     const targetEmail = email ?? profile?.email ?? "student@hcmut.edu.vn";
     if (email && profile) {
       setProfile({ ...profile, email });
     }
-    if (!isMockMode) {
-      void studyApi.login(targetEmail).catch((err) => showToast(formatApiErrorMessage(err)));
-    }
     setIsAuthenticated(true);
     setActiveTab("dashboard");
     showToast("Chào mừng trở lại Canderes Second Brain!");
+    if (!isMockMode) {
+      void studyApi
+        .login(targetEmail)
+        .then(() => hydrateWorkspaceData())
+        .catch((err) => showToast(formatApiErrorMessage(err)));
+    }
   };
 
   const registerAccount = async (payload: {
@@ -295,6 +375,33 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const updateCalendarEvent = async (
+    eventId: string,
+    payload: Partial<{
+      courseId: string | null;
+      eventDate: string;
+      eventTime: string;
+      endTime: string | null;
+      title: string;
+      description: string;
+      eventType: CalendarEventType;
+    }>
+  ) => {
+    try {
+      const updated = await studyApi.updateCalendarEvent(eventId, payload);
+      const course = courses.find((c) => c.id === updated.courseId);
+      const enriched: CalendarEvent = {
+        ...updated,
+        courseCode:
+          updated.courseCode ?? course?.code ?? (updated.eventType === "personal" ? "CÁ NHÂN" : "LỊCH"),
+      };
+      setCalendarEvents((prev) => prev.map((ev) => (ev.id === eventId ? enriched : ev)));
+      showToast(`Đã cập nhật sự kiện "${enriched.title}"!`);
+    } catch (err) {
+      showToast(formatApiErrorMessage(err));
+    }
+  };
+
   const deleteCalendarEvent = async (eventId: string) => {
     try {
       await studyApi.deleteCalendarEvent(eventId);
@@ -344,6 +451,15 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       showToast("Đã xóa mục nhật ký.");
     } catch (err) {
       showToast(formatApiErrorMessage(err));
+    }
+  };
+
+  const refreshJournals = async () => {
+    try {
+      const latest = await studyApi.getJournals();
+      setJournals(latest);
+    } catch {
+      // Keep current journals if backend is offline
     }
   };
 
@@ -479,6 +595,108 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     return res;
   };
 
+  const uploadCourseDocumentBatch = async (
+    files: UploadFileInput[],
+    docType: UploadDocType = "auto"
+  ): Promise<BatchUploadResult> => {
+    const batchResult = await studyApi.uploadDocumentBatch(activeCourseId, files, docType);
+
+    if (batchResult.items.length > 0) {
+      setDocumentsByCourse((prev) => {
+        const current = prev[activeCourseId] ?? [];
+        const byId = new Map(current.map((d) => [d.id, d]));
+        for (const item of batchResult.items) {
+          byId.set(item.id, item);
+        }
+        return {
+          ...prev,
+          [activeCourseId]: [...batchResult.items, ...current.filter((d) => !batchResult.items.some((x) => x.id === d.id))],
+        };
+      });
+
+      if (isMockMode) {
+        for (const item of batchResult.items) {
+          if (item.deduplicated) continue;
+          const resolvedType = item.detectedDocType ?? item.docType;
+          setGraphsByCourse((prev) => {
+            const current = prev[activeCourseId];
+            if (!current) return prev;
+            if (resolvedType === "exam") {
+              return {
+                ...prev,
+                [activeCourseId]: {
+                  ...current,
+                  nodes: current.nodes.map((n, i) =>
+                    i % 2 === 0
+                      ? { ...n, examWeight: Math.min(0.45, Number((n.examWeight + 0.05).toFixed(2))), isExamHotspot: true }
+                      : n
+                  ),
+                },
+              };
+            }
+            const newNodeId = `n-doc-${item.id}`;
+            if (current.nodes.some((n) => n.id === newNodeId)) return prev;
+            const label = item.filename.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " ").slice(0, 32);
+            const anchor = current.nodes[current.nodes.length - 1];
+            return {
+              ...prev,
+              [activeCourseId]: {
+                ...current,
+                nodes: [
+                  ...current.nodes,
+                  {
+                    id: newNodeId,
+                    courseId: activeCourseId,
+                    conceptKey: label.toLowerCase().replace(/\s+/g, "_"),
+                    label,
+                    summary: `Khái niệm mới được trích xuất tự động từ "${item.filename}" (${item.pageCount} trang).`,
+                    chapter: "Học liệu mới cập nhật",
+                    examWeight: 0.24,
+                    isExamHotspot: true,
+                    masteryScore: 0.35,
+                    heatmapColor: "red" as const,
+                    attemptsCount: 0,
+                    sourceCitations: [{ file: item.filename, pages: [1, 4] }],
+                    position: { x: (anchor?.position.x ?? 400) + 270, y: (anchor?.position.y ?? 160) + 40 },
+                  },
+                ],
+                edges: anchor
+                  ? [
+                      ...current.edges,
+                      {
+                        id: `e-doc-${item.id}`,
+                        sourceNodeId: anchor.id,
+                        targetNodeId: newNodeId,
+                        edgeType: "RELATED" as const,
+                        weight: 0.9,
+                      },
+                    ]
+                  : current.edges,
+              },
+            };
+          });
+        }
+      }
+    }
+
+    return batchResult;
+  };
+
+  const retryCourseDocument = async (docId: string): Promise<DocumentItem | null> => {
+    try {
+      const retried = await studyApi.retryDocument(activeCourseId, docId);
+      setDocumentsByCourse((prev) => ({
+        ...prev,
+        [activeCourseId]: (prev[activeCourseId] ?? []).map((d) => (d.id === docId ? retried : d)),
+      }));
+      showToast(`Đã gửi yêu cầu xử lý lại "${retried.filename}".`);
+      return retried;
+    } catch (err) {
+      showToast(formatApiErrorMessage(err));
+      return null;
+    }
+  };
+
   const updateNodeMastery = (nodeId: string, attemptScore: number, alpha = 0.35) => {
     setGraphsByCourse((prev) => {
       const nextMap = { ...prev };
@@ -548,13 +766,19 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   };
 
   const toggleScheduleStatus = (scheduleId: string) => {
+    const target = schedules.find((s) => s.id === scheduleId);
+    const nextStatus: ScheduleItem["status"] = target?.status === "DONE" ? "PLANNED" : "DONE";
     setSchedules((prev) =>
-      prev.map((item) =>
-        item.id === scheduleId
-          ? { ...item, status: item.status === "DONE" ? "PLANNED" : "DONE" }
-          : item
-      )
+      prev.map((item) => (item.id === scheduleId ? { ...item, status: nextStatus } : item))
     );
+    if (!isMockMode) {
+      void studyApi
+        .updateScheduleStatus(scheduleId, nextStatus)
+        .then(() => {
+          if (nextStatus === "DONE") void refreshJournals();
+        })
+        .catch((err) => showToast(formatApiErrorMessage(err)));
+    }
   };
 
   const markScheduleDone = (scheduleId: string) => {
@@ -562,6 +786,13 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     setSchedules((prev) =>
       prev.map((item) => (item.id === scheduleId ? { ...item, status: "DONE" } : item))
     );
+    if (!isMockMode) {
+      void studyApi
+        .updateScheduleStatus(scheduleId, "DONE")
+        .then(() => refreshJournals())
+        .catch((err) => showToast(formatApiErrorMessage(err)));
+      return;
+    }
     if (target && target.status !== "DONE") {
       void addJournalEntry({
         courseId: target.courseId,
@@ -642,10 +873,12 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       registerAccount,
       logout,
       createCalendarEvent,
+      updateCalendarEvent,
       deleteCalendarEvent,
       syncGoogleCalendar,
       addJournalEntry,
       deleteJournalEntry,
+      refreshJournals,
       setActiveCourseId,
       setActiveTab,
       openTaskInWorkspace,
@@ -658,6 +891,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       showToast,
       updateProfileState,
       uploadCourseDocument,
+      uploadCourseDocumentBatch,
+      retryCourseDocument,
       updateNodeMastery,
       addScheduleItemsFromProposal,
       addFlashcardsFromProposal,
