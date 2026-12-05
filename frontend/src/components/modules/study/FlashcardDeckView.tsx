@@ -14,7 +14,7 @@ import {
   Sparkles,
   Zap,
 } from "lucide-react";
-import { studyApi } from "@/services/api-client";
+import { formatApiErrorMessage, studyApi } from "@/services/api-client";
 import { STUDY_BADGES, StudyBadge } from "@/services/workspace-lessons";
 import { useWorkspace } from "@/store/workspace-store";
 
@@ -58,15 +58,19 @@ export function FlashcardDeckView() {
 
   const handleRate = async (rating: 1 | 2 | 3 | 4, score: number) => {
     if (!card) return;
-    const res = await studyApi.reviewFlashcard(card.id, rating);
-    if (card.conceptNodeId) {
-      updateNodeMastery(card.conceptNodeId, score, 0.25);
+    try {
+      const res = await studyApi.reviewFlashcard(card.id, rating);
+      if (card.conceptNodeId) {
+        updateNodeMastery(card.conceptNodeId, score, 0.25);
+      }
+      incrementDailyRecall();
+      showToast(`Ghi nhận Active Recall (+${res.nextIntervalDays} ngày ôn lại)`);
+      setFlipped(false);
+      setMentalDraft("");
+      setIndex((i) => (i + 1) % allFlashcards.length);
+    } catch (err) {
+      showToast(formatApiErrorMessage(err));
     }
-    incrementDailyRecall();
-    showToast(`Ghi nhận Active Recall (+${res.nextIntervalDays} ngày ôn lại)`);
-    setFlipped(false);
-    setMentalDraft("");
-    setIndex((i) => (i + 1) % allFlashcards.length);
   };
 
   return (

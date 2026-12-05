@@ -14,7 +14,13 @@ import {
   UserProfile,
   computeHeatmapColor,
 } from "@/contracts/api";
-import { studyApi } from "@/services/api-client";
+import {
+  UploadFileInput,
+  formatApiErrorMessage,
+  isMockMode,
+  setAuthToken,
+  studyApi,
+} from "@/services/api-client";
 
 export type WorkspaceTab =
   | "dashboard" // Tab 1: Lịch lớn + Sự kiện sắp tới + Progress tổng thể
@@ -68,7 +74,7 @@ interface WorkspaceContextValue {
   clearPendingChatPrompt: () => void;
   showToast: (msg: string) => void;
   updateProfileState: (next: UserProfile) => Promise<void>;
-  uploadCourseDocument: (file: { name: string; size: number }, docType: DocType) => Promise<DocumentItem>;
+  uploadCourseDocument: (file: UploadFileInput, docType: DocType) => Promise<DocumentItem>;
   updateNodeMastery: (nodeId: string, attemptScore: number, alpha?: number) => void;
   addScheduleItemsFromProposal: (
     proposalId: string,
@@ -126,51 +132,59 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     (async () => {
-      const [h, p, c, sch] = await Promise.all([
-        studyApi.getHealth(),
-        studyApi.getProfile(),
-        studyApi.getCourses(),
-        studyApi.getSchedules(),
-      ]);
-      setHealth(h);
-      setProfile(p);
-      setCourses(c);
-      setSchedules(sch);
+      try {
+        const [h, p, c, sch] = await Promise.all([
+          studyApi.getHealth(),
+          studyApi.getProfile(),
+          studyApi.getCourses(),
+          studyApi.getSchedules(),
+        ]);
+        setHealth(h);
+        setProfile(p);
+        setCourses(c);
+        setSchedules(sch);
 
-      const loadedDocs: Record<string, DocumentItem[]> = {};
-      const loadedGraphs: Record<string, CourseGraph> = {};
-      const loadedDna: Record<string, ExamDnaReport> = {};
-      const loadedFcs: Record<string, Flashcard[]> = {};
-      const loadedMocks: Record<string, MockExam> = {};
+        const loadedDocs: Record<string, DocumentItem[]> = {};
+        const loadedGraphs: Record<string, CourseGraph> = {};
+        const loadedDna: Record<string, ExamDnaReport> = {};
+        const loadedFcs: Record<string, Flashcard[]> = {};
+        const loadedMocks: Record<string, MockExam> = {};
 
-      await Promise.all(
-        c.map(async (course) => {
-          const [docs, g, dna, fcs, mock] = await Promise.all([
-            studyApi.getDocuments(course.id),
-            studyApi.getCourseGraph(course.id),
-            studyApi.getExamDna(course.id),
-            studyApi.getFlashcards(course.id),
-            studyApi.getMockExam(course.id),
-          ]);
-          loadedDocs[course.id] = docs;
-          loadedGraphs[course.id] = g;
-          loadedDna[course.id] = dna;
-          loadedFcs[course.id] = fcs;
-          loadedMocks[course.id] = mock;
-        })
-      );
+        await Promise.all(
+          c.map(async (course) => {
+            const [docs, g, dna, fcs, mock] = await Promise.all([
+              studyApi.getDocuments(course.id),
+              studyApi.getCourseGraph(course.id),
+              studyApi.getExamDna(course.id),
+              studyApi.getFlashcards(course.id),
+              studyApi.getMockExam(course.id),
+            ]);
+            loadedDocs[course.id] = docs;
+            loadedGraphs[course.id] = g;
+            loadedDna[course.id] = dna;
+            loadedFcs[course.id] = fcs;
+            loadedMocks[course.id] = mock;
+          })
+        );
 
-      setDocumentsByCourse(loadedDocs);
-      setGraphsByCourse(loadedGraphs);
-      setExamDnaByCourse(loadedDna);
-      setFlashcardsByCourse(loadedFcs);
-      setMockByCourse(loadedMocks);
+        setDocumentsByCourse(loadedDocs);
+        setGraphsByCourse(loadedGraphs);
+        setExamDnaByCourse(loadedDna);
+        setFlashcardsByCourse(loadedFcs);
+        setMockByCourse(loadedMocks);
+      } catch (err) {
+        showToast(formatApiErrorMessage(err));
+      }
     })();
   }, []);
 
   const login = (email?: string) => {
+    const targetEmail = email ?? profile?.email ?? "student@hcmut.edu.vn";
     if (email && profile) {
       setProfile({ ...profile, email });
+    }
+    if (!isMockMode) {
+      void studyApi.login(targetEmail).catch((err) => showToast(formatApiErrorMessage(err)));
     }
     setIsAuthenticated(true);
     setActiveTab("dashboard");
@@ -178,6 +192,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = () => {
+    setAuthToken(null);
     setIsAuthenticated(false);
     setIsAgentOpen(false);
     setActiveWorkspaceTaskId(null);
@@ -213,12 +228,16 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   };
 
   const updateProfileState = async (next: UserProfile) => {
-    const saved = await studyApi.updateProfile(next);
-    setProfile(saved);
-    showToast("Đã lưu hồ sơ — Bài giảng AI trong Workspace sẽ tự thích ứng theo phong cách mới!");
+    try {
+      const saved = await studyApi.updateProfile(next);
+      setProfile(saved);
+      showToast("Đã lưu hồ sơ — Bài giảng AI trong Workspace sẽ tự thích ứng theo phong cách mới!");
+    } catch (err) {
+      showToast(formatApiErrorMessage(err));
+    }
   };
 
-  const uploadCourseDocument = async (file: { name: string; size: number }, docType: DocType) => {
+  const uploadCourseDocument = async (file: UploadFileInput, docType: DocType) => {
     const res = await studyApi.uploadDocument(activeCourseId, file, docType, (progressDoc) => {
       setDocumentsByCourse((prev) => {
         const list = prev[activeCourseId] ?? [];
