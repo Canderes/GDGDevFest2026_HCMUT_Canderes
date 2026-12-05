@@ -11,8 +11,18 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.auth import DEMO_USER_DISPLAY_NAME, DEMO_USER_EMAIL, DEMO_USER_ID, hash_password
-from db.models import CalendarEvent, ConceptEdge, ConceptNode, Course, LearningJournal, User, UserProfile
-from db.session import get_session_factory
+from db.models import (
+    Base,
+    CalendarEvent,
+    ConceptEdge,
+    ConceptNode,
+    Course,
+    LearningJournal,
+    StudySchedule,
+    User,
+    UserProfile,
+)
+from db.session import get_engine, get_session_factory
 
 COURSE_DSA_ID = UUID("10000000-0000-4000-8000-000000000001")
 COURSE_CALC_ID = UUID("10000000-0000-4000-8000-000000000002")
@@ -144,6 +154,84 @@ async def seed_demo_data(session: AsyncSession) -> None:
             )
         )
 
+    existing_calc_nodes = (
+        await session.execute(select(ConceptNode).where(ConceptNode.course_id == COURSE_CALC_ID))
+    ).scalars().first()
+    if existing_calc_nodes is None:
+        n_taylor = ConceptNode(
+            course_id=COURSE_CALC_ID,
+            concept_key="taylor_maclaurin_expansion",
+            label="Khai triển Taylor & Maclaurin",
+            summary="Xấp xỉ hàm khả vi bằng đa thức Taylor và ước lượng phần dư Peano/Lagrange.",
+            chapter="Chương 2: Đạo hàm & Vi phân",
+            exam_weight=0.35,
+            is_exam_hotspot=True,
+            pos_x=100.0,
+            pos_y=120.0,
+        )
+        n_improper = ConceptNode(
+            course_id=COURSE_CALC_ID,
+            concept_key="improper_integrals_type2",
+            label="Tích phân Suy rộng loại 1 & loại 2",
+            summary="Khảo sát sự hội tụ bằng tiêu chuẩn so sánh và tính giá trị tích phân suy rộng.",
+            chapter="Chương 4: Tích phân",
+            exam_weight=0.40,
+            is_exam_hotspot=True,
+            pos_x=420.0,
+            pos_y=120.0,
+        )
+        session.add_all([n_taylor, n_improper])
+        await session.flush()
+        session.add(
+            ConceptEdge(
+                course_id=COURSE_CALC_ID,
+                source_node_id=n_taylor.id,
+                target_node_id=n_improper.id,
+                edge_type="PREREQUISITE",
+                weight=1.0,
+            )
+        )
+        await session.flush()
+
+    # Seed starter Study Schedules linked to real concept_nodes (keep user_concept_mastery clean at 0.0 until practiced)
+    dsa_nodes = (
+        await session.execute(select(ConceptNode).where(ConceptNode.course_id == COURSE_DSA_ID))
+    ).scalars().all()
+    calc_nodes = (
+        await session.execute(select(ConceptNode).where(ConceptNode.course_id == COURSE_CALC_ID))
+    ).scalars().all()
+
+    existing_sched = (
+        await session.execute(select(StudySchedule).where(StudySchedule.user_id == DEMO_USER_ID))
+    ).scalars().first()
+    if existing_sched is None:
+        dsa_ids = [n.id for n in dsa_nodes]
+        calc_ids = [n.id for n in calc_nodes]
+        session.add_all(
+            [
+                StudySchedule(
+                    user_id=DEMO_USER_ID,
+                    course_id=COURSE_DSA_ID,
+                    concept_node_ids=dsa_ids,
+                    title="Ôn trọng tâm CO2003: Cây BST & 4 Phép quay AVL",
+                    scheduled_date=today + timedelta(days=1),
+                    duration_minutes=45,
+                    priority_score=0.89,
+                    status="PLANNED",
+                ),
+                StudySchedule(
+                    user_id=DEMO_USER_ID,
+                    course_id=COURSE_CALC_ID,
+                    concept_node_ids=calc_ids,
+                    title="Ôn trọng tâm MT1003: Khai triển Taylor & Tích phân Suy rộng",
+                    scheduled_date=today + timedelta(days=2),
+                    duration_minutes=40,
+                    priority_score=0.74,
+                    status="PLANNED",
+                ),
+            ]
+        )
+
     existing_journals = (
         await session.execute(select(LearningJournal).where(LearningJournal.user_id == DEMO_USER_ID))
     ).scalars().first()
@@ -195,6 +283,13 @@ async def seed_demo_data(session: AsyncSession) -> None:
 
 
 async def _main() -> None:
+    from core.config import get_settings
+
+    if get_settings().database_url.startswith("sqlite"):
+        engine = get_engine()
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+
     factory = get_session_factory()
     async with factory() as session:
         await seed_demo_data(session)

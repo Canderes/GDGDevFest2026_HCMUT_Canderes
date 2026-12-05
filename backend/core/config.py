@@ -4,11 +4,64 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _ROOT_ENV = Path(__file__).resolve().parents[2] / ".env"
+
+
+def normalize_async_database_url(raw_url: str) -> str:
+    """
+    Normalize Neon / Supabase PostgreSQL connection strings for SQLAlchemy + asyncpg:
+    - `postgres://` / `postgresql://` -> `postgresql+asyncpg://`
+    - `sslmode=require|verify-full|verify-ca` -> `ssl=require` (asyncpg does not accept sslmode)
+    - drops unsupported `channel_binding` query param
+    """
+    url = raw_url.strip()
+    if url.startswith("sqlite"):
+        return url
+    if url.startswith("postgres://"):
+        url = "postgresql+asyncpg://" + url[len("postgres://") :]
+    elif url.startswith("postgresql://"):
+        url = "postgresql+asyncpg://" + url[len("postgresql://") :]
+
+    parts = urlsplit(url)
+    if not parts.query:
+        return url
+
+    params: list[tuple[str, str]] = []
+    has_ssl = False
+    for k, v in parse_qsl(parts.query, keep_blank_values=True):
+        kl = k.lower()
+        if kl == "channel_binding":
+            continue
+        if kl == "sslmode":
+            if v.lower() in ("require", "verify-ca", "verify-full", "prefer"):
+                params.append(("ssl", "require"))
+                has_ssl = True
+            elif v.lower() == "disable":
+                params.append(("ssl", "disable"))
+                has_ssl = True
+            continue
+        if kl == "ssl":
+            has_ssl = True
+        params.append((k, v))
+
+    # Deduplicate ssl if both ssl and sslmode appeared
+    if has_ssl:
+        deduped: list[tuple[str, str]] = []
+        seen_ssl = False
+        for k, v in params:
+            if k.lower() == "ssl":
+                if seen_ssl:
+                    continue
+                seen_ssl = True
+            deduped.append((k, v))
+        params = deduped
+
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(params), parts.fragment))
 
 
 class Settings(BaseSettings):
@@ -43,6 +96,10 @@ class Settings(BaseSettings):
     google_cloud_project: str = ""
     google_cloud_location: str = "us-central1"
     google_api_key: str = ""
+    # Comma-separated backup Google AI keys from teammates (supports optional `vertex:<key>` or `gemini:<key>` prefix)
+    google_backup_api_keys: str = ""
+    google_standard_model: str = "gemini-2.5-flash"
+    google_lite_model: str = "gemini-2.5-flash-lite"
 
     # FinOps $5 USD / member credit guardrails
     mock_ai: bool = True
@@ -56,6 +113,36 @@ class Settings(BaseSettings):
     r2_bucket_name: str = ""
     r2_endpoint_url: str = ""
     gcs_bucket_name: str = ""
+
+    @property
+    def normalized_database_url(self) -> str:
+        return normalize_async_database_url(self.database_url)
+
+    @property
+    def backup_api_keys_list(self) -> list[tuple[bool, str]]:
+        """
+        Parse GOOGLE_BACKUP_API_KEYS into list of (use_vertexai, api_key).
+        Prefixes:
+          - `vertex:<key>` -> Vertex AI Express API key (vertexai=True)
+          - `gemini:<key>` -> Gemini Developer API key (vertexai=False)
+          - `<key>` (no prefix) -> defaults to Gemini Developer API key (vertexai=False)
+        """
+        parsed: list[tuple[bool, str]] = []
+        for raw in self.google_backup_api_keys.split(","):
+            item = raw.strip()
+            if not item:
+                continue
+            if item.lower().startswith("vertex:"):
+                key = item.split(":", 1)[1].strip()
+                if key:
+                    parsed.append((True, key))
+            elif item.lower().startswith("gemini:"):
+                key = item.split(":", 1)[1].strip()
+                if key:
+                    parsed.append((False, key))
+            else:
+                parsed.append((False, item))
+        return parsed
 
     @property
     def allowed_origins_list(self) -> list[str]:

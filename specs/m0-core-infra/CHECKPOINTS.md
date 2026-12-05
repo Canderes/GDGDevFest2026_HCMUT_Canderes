@@ -8,7 +8,7 @@
 | `M0-CP2` | `docker-compose.yml` (`pgvector`) + Alembic **18 nhóm bảng** + Seed HCMUT | `DONE` | `feat/m0-core-scaffold` | Đã thêm HNSW (`vector(768)`) + GIN (`immutable_unaccent`) + SQLite dual test |
 | `M0-CP3` | `VertexGateway` (Circuit Breaker + Fallback + \$5/người Ledger + `MOCK_AI`) | `DONE` | `feat/m0-core-scaffold` | Unit test pass: `MOCK_AI`, Circuit Breaker, no-400 fallback, \$3.50/\$4.50 caps |
 | `M0-CP4` | Core FastAPI (`CamelModel`, Auth/Register/Onboarding, Profile, Courses, Calendar CRUD+Sync, Learning/Exam Journals, Health v2.1) + PyMuPDF/Pillow + Extensible Stubs + Deploy Kit | `DONE` | `feat/m0-contract-v2-1-core-flow` | Chốt PR #2 (M1), đồng bộ PR #1 (M3), pass toàn bộ unit/integration tests (`MOCK_AI=true`) |
-| `M0-CP5` | PR Reviews (M1/M2/M3) + **Kiểm tra toàn vẹn Localhost E2E** → rồi mới Deploy Cloud Run / Cloudflare Pages | `IN_PROGRESS` | — | Đã review PR #1 (M3) & PR #2 (M1); kiểm chứng Localhost 100% trước khi deploy |
+| `M0-CP5` | PR Reviews (M2 PR #5 + M3 PR #4 đã merge; M1 `feat/m1-cp1-upload` vừa push) + Deploy Hardening (SSL Neon/Supabase + Backup Keys + MT1003 seed) | `IN_PROGRESS` | `main` | 46/46 Backend + 26/26 Frontend pass; còn review & merge nhánh M1 + Smoke Test Live |
 
 ## 2. Notes về Lỗi & Bài học Kỹ thuật (Error & Fix Log)
 

@@ -9,7 +9,7 @@ from httpx import AsyncClient
 from sqlalchemy import select
 
 from core.dependencies import get_gateway
-from core.vertex_gateway import GatewayResponse
+from core.vertex_gateway import GatewayResponse, _deterministic_embedding
 from db.models import ConceptNode, UserConceptMastery
 from db.seed import COURSE_CALC_ID, COURSE_DSA_ID
 from db.session import get_session_factory
@@ -171,6 +171,9 @@ class FakeLiveGateway:
         self.calls: list[dict[str, Any]] = []
         self.node_keys = node_keys
 
+    async def embed_texts(self, texts: list[str], *, output_dim: int = 768, **_kwargs: Any) -> list[list[float]]:
+        return [_deterministic_embedding(t, output_dim=output_dim) for t in texts]
+
     async def generate_text(self, prompt: Any, **kwargs: Any) -> GatewayResponse:
         self.calls.append({"prompt": prompt, **kwargs})
         good = [
@@ -228,6 +231,9 @@ async def test_live_path_batches_validates_and_shuffles(app_and_client, auth_hea
 
 class FakeShortGateway(FakeLiveGateway):
     """Gemini returns only 2 usable questions per call -> exactly ONE top-up call, then stop."""
+
+    async def embed_texts(self, texts: list[str], *, output_dim: int = 768, **_kwargs: Any) -> list[list[float]]:
+        return [_deterministic_embedding(t, output_dim=output_dim) for t in texts]
 
     async def generate_text(self, prompt: Any, **kwargs: Any) -> GatewayResponse:
         resp = await super().generate_text(prompt, **kwargs)

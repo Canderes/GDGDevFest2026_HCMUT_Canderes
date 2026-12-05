@@ -9,8 +9,21 @@ from uuid import uuid4
 import pytest
 
 from core.auth import create_access_token, decode_access_token, hash_password, verify_password
+from core.config import Settings, normalize_async_database_url
 from core.schemas import AppError, CourseSchema
 from core.storage import LocalStorageAdapter
+
+
+def test_neon_supabase_database_url_normalization_and_backup_keys() -> None:
+    neon_raw = "postgresql://user:pw@ep-cool.ap-southeast-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require"
+    normalized = normalize_async_database_url(neon_raw)
+    assert normalized.startswith("postgresql+asyncpg://")
+    assert "ssl=require" in normalized
+    assert "sslmode" not in normalized
+    assert "channel_binding" not in normalized
+
+    s = Settings(google_backup_api_keys="vertex:vk_123, gemini:gk_456, raw_789")
+    assert s.backup_api_keys_list == [(True, "vk_123"), (False, "gk_456"), (False, "raw_789")]
 
 
 def test_camel_model_serialization_and_parsing() -> None:

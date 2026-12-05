@@ -4,10 +4,20 @@
 
 - **Module:** `M0 — Core Infra & Coordinator`
 - **Cập nhật lần cuối:** 2026-12-05
-- **Nhánh Git:** `feat/m0-contract-v2-1-core-flow` → merged `main`
-- **Trạng thái hiện tại:** `DONE_VERIFIED` (Contract **v2.1** đã chốt PR #2 M1, đồng bộ PR #1 M3, bổ sung Đăng ký/Onboarding, Calendar CRUD+Sync, Exam/Learning Journals & PyMuPDF/Pillow)
+- **Nhánh Git:** `main` (đã hội tụ M0 + M2 PR #5 + M3 PR #4)
+- **Trạng thái hiện tại:** `DONE_VERIFIED` (Core Infra + Complete Core Demo Backend + Deploy Hardening hoàn tất 100%: **50/50 Backend pytest** + **26/26 Frontend Vitest** PASS; giữ nguyên `backend/modules/knowledge/` để M1 merge CP5 không xung đột)
 
 ## 1. Đã hoàn thành
+- **Hoàn thiện Core Demo Backend & DB (trong lúc chờ M1 hoàn tất CP5 Exam DNA):**
+  - **Study Planner & Backtracking (`backend/modules/learning/planner_service.py`):** `GET /api/v1/calendar/schedules`, `POST /api/v1/courses/{course_id}/calendar/auto-plan` (tính điểm ưu tiên `max(exam_weight, 0.2) * (1 - mastery) * urgency` + prerequisite backtracking), `PATCH /api/v1/calendar/schedules/{schedule_id}` (tự động ghi `milestone` Auto-Journal khi hoàn thành `DONE`).
+  - **Workspace 3-in-1 Cached Lessons + 4Q Closed-Book Quiz (`backend/modules/learning/lesson_service.py`):** `POST /api/v1/schedules/{schedule_id}/lessons` (lazy generate 1 lần và cache vĩnh viễn vào `concept_lessons`), `POST /api/v1/lessons/{lesson_id}/quiz/submit` (chấm điểm deterministic 4 câu, cập nhật Mastery EMA `alpha=0.25`, tự động ghi `study_reflection` Auto-Journal).
+  - **HITL Proposals & 1-Shot Mermaid Self-Healing (`backend/modules/agents/proposals_and_mermaid.py`):** `POST /api/v1/proposals/{id}/confirm|reject` (idempotent, tự tạo lịch/cập nhật DB khi confirm) và `POST /api/v1/mermaid/repair` (1-shot sửa lỗi cú pháp Mermaid qua `flash-lite`, `max_output_tokens=512`).
+  - **Cross-Dialect DB & Starter Seed (`backend/db/models.py`, `backend/db/seed.py`):** `UuidListType(TypeDecorator)` cho `StudySchedule.concept_node_ids` (`UUID[]` native trên PostgreSQL 16 + JSON list trên SQLite test) và seed sẵn 2 `StudySchedule` mẫu (`CO2003` & `MT1003`) nối với `concept_nodes` thật.
+  - **Tests:** Bổ sung `test_planner_and_lessons_api.py` & `test_proposals_and_mermaid_api.py` → **50/50 Backend pytest PASS** (`MOCK_AI=true`, \$0 token).
+- **Deploy & DB Hardening (Đợt hoàn thiện trước khi lên Staging):**
+  - Chuẩn hóa tự động `DATABASE_URL` cho Neon/Supabase (`postgres://` → `postgresql+asyncpg://`, `sslmode=require` → `ssl=require`, bỏ `channel_binding`) tại `backend/core/config.py`, `backend/db/session.py`, `backend/alembic/env.py`.
+  - Bổ sung xoay vòng **`GOOGLE_BACKUP_API_KEYS`** (hỗ trợ cả `vertex:<key>` lẫn `gemini:<key>`) tự động failover khi key/project chính bị `429`/`403`/`503` (vẫn cấm fallback trên `400`).
+  - Bổ sung `concept_nodes` & `concept_edges` thật cho môn `MT1003` trong `backend/db/seed.py` để tránh lỗi FK `user_concept_mastery` trên Postgres 16.
 - **Contract v2.1 & Quyết định PR #2 (M1) / PR #1 (M3):**
   - Chốt cứng Batch Upload (`files`, `doc_type`, `MAX_BATCH_UPLOAD_FILES=10`, `MAX_UPLOAD_FILE_BYTES=15 MiB`, `MAX_PDF_PAGES=80`, response `400` / `202 {items, rejected[{index, filename, code, reason}]}` / `422|429|503`).
   - Duyệt và cài sẵn `pymupdf>=1.24.0` + `Pillow>=10.4.0` vào `backend/requirements.txt` & `backend/pyproject.toml`.
