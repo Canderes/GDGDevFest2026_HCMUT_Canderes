@@ -4,11 +4,11 @@
 
 | ID | Hạng mục | Trạng thái | Commit / PR | Ghi chú |
 | :--- | :--- | :---: | :--- | :--- |
-| `M3-CP1` | Next.js Scaffold + Zod Contracts v2 + Typed SSE Client + HTTP/Mock Abstraction + JWT & Error Guard | `IN_REVIEW` | `feat/m3-contract-v2-sync` | 100% `camelCase` Contract v2, `ApiClientError` (`429`/`503`/`BUDGET_EXCEEDED`), 21/21 unit tests pass |
-| `M3-CP2` | Interactive `graphView` (React Flow + Heatmap + Highlight pulse + Drawer) | `DONE_PROTOTYPE` | Prototype + `feat/m3-contract-v2-sync` | Phản ứng trực tiếp với `HIGHLIGHT_GRAPH_NODES`, giữ nguyên UI đã chốt |
-| `M3-CP3` | Chat Panel + Agent Tool Pills + HITL Cards + Self-Healing Mermaid (1-shot repair + fallback) | `IN_REVIEW` | `feat/m3-contract-v2-sync` | Đã tách `mermaid-helper.ts` + 5 unit tests xác minh tối đa 1 lần gọi repair |
-| `M3-CP4` | Docs Upload (State Machine UI + SHA-256 Dedup + Batch `<=10 files`/`<=15MB`) + Hybrid Search + Exam DNA | `IN_REVIEW` | `feat/m3-contract-v2-sync` | Hỗ trợ upload `File` thật & guard `ISS-002` trước khi gửi Backend |
-| `M3-CP5` | Socratic Snap (Client Image Resizer `<=1024px` JPEG 80% + 3-tier) + FSRS Flashcards + Exam Studio v2 + Calendar + Config | `IN_REVIEW` | `feat/m3-contract-v2-sync` | Nối sạch qua `studyApi` + 6 unit tests cho Image Resizer; sẵn sàng bật `NEXT_PUBLIC_USE_MOCK=false` |
+| `M3-CP1` | Next.js Scaffold + Zod Contracts v2.1 + Typed SSE Client + HTTP/Mock Abstraction + JWT & Partial Batch Reject | `DONE` | `main` | 100% `camelCase` Contract v2.1, `ApiClientError`, **22/22 unit tests pass** |
+| `M3-CP2` | Interactive `graphView` (React Flow + Heatmap + Highlight pulse + Drawer) | `DONE` | `main` | Phản ứng trực tiếp với `HIGHLIGHT_GRAPH_NODES` |
+| `M3-CP3` | Chat Panel + Agent Tool Pills + HITL Cards + Self-Healing Mermaid (1-shot repair + fallback) | `DONE` | `main` | Đã tách `mermaid-helper.ts` + 5 unit tests |
+| `M3-CP4` | Docs Upload (State Machine UI + SHA-256 Dedup + Partial Batch `<=10 files`/`<=15MB`) + Hybrid Search + Exam DNA | `DONE` | `main` | Khớp 100% quyết định PR #2 M1 (`files`, `rejected[{index,filename,code,reason}]`) |
+| `M3-CP5` | Core Flow v2.1: Đăng ký/Onboarding + Profile Journal (không tag) + Lịch CRUD/Google Sync + Exam Journal (ẩn 2 tab P2) | `DONE` | `main` | Sẵn sàng kiểm tra toàn vẹn Localhost (`NEXT_PUBLIC_USE_MOCK=false`) |
 
 ## 2. Notes về Lỗi & Bài học Kỹ thuật (Error & Fix Log)
 

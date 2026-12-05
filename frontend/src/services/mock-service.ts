@@ -4,6 +4,7 @@ import {
   DocStatus,
   DocType,
   DocumentItem,
+  JournalEntry,
   MockExam,
   SocraticSnapResult,
   UploadDocType,
@@ -17,6 +18,7 @@ import {
   INITIAL_FLASHCARDS,
   INITIAL_GRAPHS,
   INITIAL_HEALTH,
+  INITIAL_JOURNALS,
   INITIAL_MOCK_EXAMS,
   INITIAL_PROFILE,
   INITIAL_SCHEDULES,
@@ -47,6 +49,18 @@ function stripVietnameseDiacritics(input: string): string {
 }
 
 const committedProposalIds = new Set<string>();
+let mockJournalsStore: JournalEntry[] = [...INITIAL_JOURNALS];
+let mockCalendarEventsStore: CalendarEvent[] = SCHOOL_EVENTS.map((ev): CalendarEvent => ({
+  id: ev.id,
+  courseCode: ev.courseCode,
+  eventDate: ev.date,
+  eventTime: ev.time,
+  title: ev.title,
+  description: "",
+  eventType: ev.type,
+  source: "local",
+  syncStatus: "local_only",
+}));
 
 function emitValidated(raw: AgentStreamEvent, onEvent: (e: AgentStreamEvent) => void) {
   const validated = parseAgentStreamEvent(JSON.stringify(raw));
@@ -54,11 +68,44 @@ function emitValidated(raw: AgentStreamEvent, onEvent: (e: AgentStreamEvent) => 
 }
 
 export const mockStudyService: StudyApiClient = {
+  async register(payload) {
+    await sleep(160);
+    if (payload.initialJournalNote?.trim()) {
+      mockJournalsStore = [
+        {
+          id: `jr-${Date.now()}`,
+          courseId: null,
+          mockExamId: null,
+          entryType: "onboarding_baseline",
+          title: "Nhật ký khởi đầu & Mục tiêu cá nhân",
+          contentMd: payload.initialJournalNote.trim(),
+          scoreSnapshot: null,
+          confidenceLevel: 3,
+          mistakeTags: [],
+          aiInsight: null,
+          createdAt: new Date().toISOString(),
+        },
+        ...mockJournalsStore,
+      ];
+    }
+    return {
+      accessToken: "mock-jwt-registered",
+      tokenType: "bearer",
+      onboardingCompleted: true,
+      user: {
+        id: `user-${Date.now()}`,
+        email: payload.email,
+        displayName: payload.displayName,
+      },
+    };
+  },
+
   async login(email) {
     await sleep(120);
     return {
       accessToken: "mock-jwt-token",
       tokenType: "bearer",
+      onboardingCompleted: true,
       user: {
         id: INITIAL_PROFILE.userId,
         email: email || INITIAL_PROFILE.email,
@@ -80,6 +127,36 @@ export const mockStudyService: StudyApiClient = {
     return profile;
   },
 
+  async completeOnboarding(payload) {
+    await sleep(180);
+    if (payload.initialJournalNote?.trim()) {
+      mockJournalsStore = [
+        {
+          id: `jr-${Date.now()}`,
+          courseId: null,
+          mockExamId: null,
+          entryType: "onboarding_baseline",
+          title: "Định hướng học tập ban đầu",
+          contentMd: payload.initialJournalNote.trim(),
+          scoreSnapshot: null,
+          confidenceLevel: 3,
+          mistakeTags: [],
+          aiInsight: null,
+          createdAt: new Date().toISOString(),
+        },
+        ...mockJournalsStore,
+      ];
+    }
+    return {
+      ...INITIAL_PROFILE,
+      major: payload.major,
+      academicYear: payload.academicYear,
+      targetGpa: payload.targetGpa,
+      backgroundSummary: payload.backgroundSummary,
+      onboardingCompleted: true,
+    };
+  },
+
   async getCourses() {
     return INITIAL_COURSES;
   },
@@ -97,25 +174,133 @@ export const mockStudyService: StudyApiClient = {
   },
 
   async getCalendarEvents() {
-    return SCHOOL_EVENTS.map((ev): CalendarEvent => ({
-      id: ev.id,
-      courseCode: ev.courseCode,
-      eventDate: ev.date,
-      eventTime: ev.time,
-      title: ev.title,
-      eventType: ev.type,
-    }));
+    return [...mockCalendarEventsStore];
   },
 
   async createCalendarEvent(payload) {
-    await sleep(150);
-    return {
+    await sleep(120);
+    const course = INITIAL_COURSES.find((c) => c.id === payload.courseId);
+    const created: CalendarEvent = {
       id: `ev-${Date.now()}`,
       courseId: payload.courseId ?? null,
+      courseCode: course?.code ?? (payload.eventType === "personal" ? "CÁ NHÂN" : "LỊCH"),
       eventDate: payload.eventDate,
       eventTime: payload.eventTime,
+      endTime: payload.endTime ?? null,
       title: payload.title,
+      description: payload.description ?? "",
       eventType: payload.eventType,
+      source: "local",
+      syncStatus: "local_only",
+    };
+    mockCalendarEventsStore = [created, ...mockCalendarEventsStore];
+    return created;
+  },
+
+  async updateCalendarEvent(eventId, payload) {
+    await sleep(100);
+    let updated: CalendarEvent | null = null;
+    mockCalendarEventsStore = mockCalendarEventsStore.map((ev) => {
+      if (ev.id !== eventId) return ev;
+      updated = { ...ev, ...payload };
+      return updated;
+    });
+    if (!updated) throw new Error("Không tìm thấy sự kiện.");
+    return updated;
+  },
+
+  async deleteCalendarEvent(eventId) {
+    await sleep(100);
+    mockCalendarEventsStore = mockCalendarEventsStore.filter((ev) => ev.id !== eventId);
+  },
+
+  async syncGoogleCalendar(payload) {
+    await sleep(250);
+    if (!payload?.accessToken) {
+      return {
+        mode: "standalone_local",
+        connected: false,
+        pushedCount: 0,
+        pulledCount: 0,
+        pendingLocalCount: mockCalendarEventsStore.length,
+        message: "Đang chạy độc lập bằng cơ sở dữ liệu lịch cục bộ. Bấm kết nối Google Calendar khi muốn đồng bộ 2 chiều.",
+      };
+    }
+    const now = new Date().toISOString();
+    mockCalendarEventsStore = mockCalendarEventsStore.map((ev) => ({
+      ...ev,
+      syncStatus: "synced",
+      externalEventId: ev.externalEventId ?? `gcal_${ev.id}`,
+      lastSyncedAt: now,
+    }));
+    return {
+      mode: "synced",
+      connected: true,
+      pushedCount: mockCalendarEventsStore.length,
+      pulledCount: 0,
+      pendingLocalCount: 0,
+      message: `Đã đồng bộ ${mockCalendarEventsStore.length} sự kiện với Google Calendar (${payload.calendarId ?? "primary"}).`,
+    };
+  },
+
+  async getJournals(filters) {
+    return mockJournalsStore.filter((j) => {
+      if (filters?.courseId && j.courseId !== filters.courseId) return false;
+      if (filters?.entryType && j.entryType !== filters.entryType) return false;
+      if (filters?.mockExamId && j.mockExamId !== filters.mockExamId) return false;
+      return true;
+    });
+  },
+
+  async createJournal(payload) {
+    await sleep(120);
+    const created: JournalEntry = {
+      id: `jr-${Date.now()}`,
+      courseId: payload.courseId ?? null,
+      mockExamId: payload.mockExamId ?? null,
+      entryType: payload.entryType,
+      title: payload.title,
+      contentMd: payload.contentMd,
+      scoreSnapshot: payload.scoreSnapshot ?? null,
+      confidenceLevel: payload.confidenceLevel ?? null,
+      mistakeTags: payload.mistakeTags ?? [],
+      aiInsight: null,
+      createdAt: new Date().toISOString(),
+    };
+    mockJournalsStore = [created, ...mockJournalsStore];
+    return created;
+  },
+
+  async deleteJournal(journalId) {
+    await sleep(100);
+    mockJournalsStore = mockJournalsStore.filter((j) => j.id !== journalId);
+  },
+
+  async getExamProgress(courseId) {
+    const entries = mockJournalsStore
+      .filter((j) => j.entryType === "exam_reflection" && (!courseId || j.courseId === courseId))
+      .slice()
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    const scored = entries.map((e) => e.scoreSnapshot).filter((v): v is number => typeof v === "number");
+    const confs = entries.map((e) => e.confidenceLevel).filter((v): v is number => typeof v === "number");
+    const latest = scored.length ? scored[scored.length - 1] : null;
+    const prev = scored.length >= 2 ? scored[scored.length - 2] : null;
+    return {
+      courseId: courseId ?? null,
+      totalAttempts: entries.length,
+      latestScore: latest,
+      previousScore: prev,
+      scoreDelta: latest !== null && prev !== null ? Number((latest - prev).toFixed(2)) : null,
+      averageConfidence: confs.length ? Number((confs.reduce((a, b) => a + b, 0) / confs.length).toFixed(2)) : null,
+      timeline: entries.map((e) => ({
+        journalId: e.id,
+        courseId: e.courseId ?? null,
+        mockExamId: e.mockExamId ?? null,
+        title: e.title,
+        scoreSnapshot: e.scoreSnapshot ?? null,
+        confidenceLevel: e.confidenceLevel ?? null,
+        recordedAt: e.createdAt,
+      })),
     };
   },
 

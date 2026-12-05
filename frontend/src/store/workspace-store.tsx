@@ -2,13 +2,18 @@
 
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 import {
+  CalendarEvent,
+  CalendarEventType,
   Course,
   CourseGraph,
   DocType,
   DocumentItem,
   ExamDnaReport,
   Flashcard,
+  GoogleCalendarSyncResponse,
   HealthResponse,
+  JournalEntry,
+  JournalEntryType,
   MockExam,
   ScheduleItem,
   UserProfile,
@@ -52,6 +57,8 @@ interface WorkspaceContextValue {
   mockExam: MockExam | null;
   schedules: ScheduleItem[];
   allSchedules: ScheduleItem[];
+  calendarEvents: CalendarEvent[];
+  journals: JournalEntry[];
   highlightedNodeIds: string[];
   selectedNodeId: string | null;
   pendingChatPrompt: string | null;
@@ -62,7 +69,39 @@ interface WorkspaceContextValue {
   dailyRecallGoal: number;
 
   login: (email?: string) => void;
+  registerAccount: (payload: {
+    email: string;
+    password: string;
+    displayName: string;
+    major: string;
+    academicYear: number;
+    targetGpa: number;
+    backgroundSummary: string;
+    initialJournalNote?: string;
+  }) => Promise<void>;
   logout: () => void;
+  createCalendarEvent: (payload: {
+    courseId?: string | null;
+    eventDate: string;
+    eventTime: string;
+    endTime?: string | null;
+    title: string;
+    description?: string;
+    eventType: CalendarEventType;
+  }) => Promise<void>;
+  deleteCalendarEvent: (eventId: string) => Promise<void>;
+  syncGoogleCalendar: (connectDemo?: boolean) => Promise<GoogleCalendarSyncResponse>;
+  addJournalEntry: (payload: {
+    courseId?: string | null;
+    mockExamId?: string | null;
+    entryType: JournalEntryType;
+    title: string;
+    contentMd: string;
+    scoreSnapshot?: number | null;
+    confidenceLevel?: number | null;
+    mistakeTags?: string[];
+  }) => Promise<void>;
+  deleteJournalEntry: (journalId: string) => Promise<void>;
   setActiveCourseId: (id: string) => void;
   setActiveTab: (tab: WorkspaceTab) => void;
   openTaskInWorkspace: (taskId: string, courseId?: string) => void;
@@ -113,6 +152,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [flashcardsByCourse, setFlashcardsByCourse] = useState<Record<string, Flashcard[]>>({});
   const [mockByCourse, setMockByCourse] = useState<Record<string, MockExam>>({});
   const [schedules, setSchedules] = useState<ScheduleItem[]>([]);
+  const [calendarEvents, setCalendarEvents] = useState<CalendarEvent[]>([]);
+  const [journals, setJournals] = useState<JournalEntry[]>([]);
 
   const [highlightedNodeIds, setHighlightedNodeIds] = useState<string[]>([]);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
@@ -133,16 +174,20 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     (async () => {
       try {
-        const [h, p, c, sch] = await Promise.all([
+        const [h, p, c, sch, evs, jrs] = await Promise.all([
           studyApi.getHealth(),
           studyApi.getProfile(),
           studyApi.getCourses(),
           studyApi.getSchedules(),
+          studyApi.getCalendarEvents(),
+          studyApi.getJournals(),
         ]);
         setHealth(h);
         setProfile(p);
         setCourses(c);
         setSchedules(sch);
+        setCalendarEvents(evs);
+        setJournals(jrs);
 
         const loadedDocs: Record<string, DocumentItem[]> = {};
         const loadedGraphs: Record<string, CourseGraph> = {};
@@ -191,6 +236,117 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     showToast("Chào mừng trở lại Canderes Second Brain!");
   };
 
+  const registerAccount = async (payload: {
+    email: string;
+    password: string;
+    displayName: string;
+    major: string;
+    academicYear: number;
+    targetGpa: number;
+    backgroundSummary: string;
+    initialJournalNote?: string;
+  }) => {
+    try {
+      const res = await studyApi.register(payload);
+      setProfile((prev) => ({
+        userId: res.user.id,
+        displayName: payload.displayName,
+        email: payload.email,
+        major: payload.major,
+        academicYear: payload.academicYear,
+        targetGpa: payload.targetGpa,
+        onboardingCompleted: true,
+        backgroundSummary: payload.backgroundSummary,
+        googleCalendarConnected: prev?.googleCalendarConnected ?? false,
+        learningStyle: null,
+        semanticContext: prev?.semanticContext ?? { preferredLanguage: "vi" },
+      }));
+      const refreshedJournals = await studyApi.getJournals();
+      setJournals(refreshedJournals);
+      setIsAuthenticated(true);
+      setActiveTab("dashboard");
+      showToast("Đã khởi tạo hồ sơ & nhật ký ban đầu cho Second Brain của bạn!");
+    } catch (err) {
+      showToast(formatApiErrorMessage(err));
+    }
+  };
+
+  const createCalendarEvent = async (payload: {
+    courseId?: string | null;
+    eventDate: string;
+    eventTime: string;
+    endTime?: string | null;
+    title: string;
+    description?: string;
+    eventType: CalendarEventType;
+  }) => {
+    try {
+      const created = await studyApi.createCalendarEvent(payload);
+      const course = courses.find((c) => c.id === payload.courseId);
+      const enriched: CalendarEvent = {
+        ...created,
+        courseCode:
+          created.courseCode ?? course?.code ?? (payload.eventType === "personal" ? "CÁ NHÂN" : "LỊCH"),
+      };
+      setCalendarEvents((prev) => [enriched, ...prev]);
+      showToast(`Đã thêm "${enriched.title}" vào lịch cục bộ!`);
+    } catch (err) {
+      showToast(formatApiErrorMessage(err));
+    }
+  };
+
+  const deleteCalendarEvent = async (eventId: string) => {
+    try {
+      await studyApi.deleteCalendarEvent(eventId);
+      setCalendarEvents((prev) => prev.filter((e) => e.id !== eventId));
+      showToast("Đã xóa sự kiện khỏi lịch.");
+    } catch (err) {
+      showToast(formatApiErrorMessage(err));
+    }
+  };
+
+  const syncGoogleCalendar = async (connectDemo = false) => {
+    const res = await studyApi.syncGoogleCalendar(
+      connectDemo ? { accessToken: "demo-google-oauth-token", calendarId: "primary" } : {}
+    );
+    if (res.connected) {
+      setProfile((prev) => (prev ? { ...prev, googleCalendarConnected: true } : prev));
+      const refreshed = await studyApi.getCalendarEvents();
+      setCalendarEvents(refreshed);
+    }
+    showToast(res.message);
+    return res;
+  };
+
+  const addJournalEntry = async (payload: {
+    courseId?: string | null;
+    mockExamId?: string | null;
+    entryType: JournalEntryType;
+    title: string;
+    contentMd: string;
+    scoreSnapshot?: number | null;
+    confidenceLevel?: number | null;
+    mistakeTags?: string[];
+  }) => {
+    try {
+      const created = await studyApi.createJournal(payload);
+      setJournals((prev) => [created, ...prev]);
+      showToast("Đã lưu mục Nhật ký mới!");
+    } catch (err) {
+      showToast(formatApiErrorMessage(err));
+    }
+  };
+
+  const deleteJournalEntry = async (journalId: string) => {
+    try {
+      await studyApi.deleteJournal(journalId);
+      setJournals((prev) => prev.filter((j) => j.id !== journalId));
+      showToast("Đã xóa mục nhật ký.");
+    } catch (err) {
+      showToast(formatApiErrorMessage(err));
+    }
+  };
+
   const logout = () => {
     setAuthToken(null);
     setIsAuthenticated(false);
@@ -231,7 +387,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     try {
       const saved = await studyApi.updateProfile(next);
       setProfile(saved);
-      showToast("Đã lưu hồ sơ — Bài giảng AI trong Workspace sẽ tự thích ứng theo phong cách mới!");
+      showToast("Đã lưu hồ sơ & ngữ cảnh học tập của bạn!");
     } catch (err) {
       showToast(formatApiErrorMessage(err));
     }
@@ -461,6 +617,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       mockExam: mockByCourse[activeCourseId] ?? null,
       schedules: schedules.filter((s) => s.courseId === activeCourseId),
       allSchedules: schedules,
+      calendarEvents,
+      journals,
       highlightedNodeIds,
       selectedNodeId,
       pendingChatPrompt,
@@ -470,7 +628,13 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       dailyRecallCompleted,
       dailyRecallGoal,
       login,
+      registerAccount,
       logout,
+      createCalendarEvent,
+      deleteCalendarEvent,
+      syncGoogleCalendar,
+      addJournalEntry,
+      deleteJournalEntry,
       setActiveCourseId,
       setActiveTab,
       openTaskInWorkspace,
@@ -509,6 +673,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       allFlashcards,
       mockByCourse,
       schedules,
+      calendarEvents,
+      journals,
       highlightedNodeIds,
       selectedNodeId,
       pendingChatPrompt,

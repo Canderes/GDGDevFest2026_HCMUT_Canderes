@@ -11,10 +11,14 @@ import {
   DocumentItem,
   ExamDnaReport,
   ExamPeriod,
+  ExamProgressSummary,
   Flashcard,
   GamificationSummary,
   GenerateMockExamRequest,
+  GoogleCalendarSyncResponse,
   HealthResponse,
+  JournalEntry,
+  JournalEntryType,
   LessonQuizSubmitResponse,
   MockExam,
   ScheduleItem,
@@ -113,11 +117,28 @@ export function setAuthToken(token: string | null): void {
  * without changing a single UI component!
  */
 export interface StudyApiClient {
-  // M0: Auth, Core, Profile, Courses & Calendar Events
+  // M0: Auth, Register/Onboarding, Core, Profile, Courses, Calendar Events & Journals
+  register(payload: {
+    email: string;
+    password: string;
+    displayName: string;
+    major?: string;
+    academicYear?: number;
+    targetGpa?: number;
+    backgroundSummary?: string;
+    initialJournalNote?: string;
+  }): Promise<AuthLoginResponse>;
   login(email: string, password?: string): Promise<AuthLoginResponse>;
   getHealth(): Promise<HealthResponse>;
   getProfile(): Promise<UserProfile>;
   updateProfile(profile: UserProfile): Promise<UserProfile>;
+  completeOnboarding(payload: {
+    major: string;
+    academicYear: number;
+    targetGpa: number;
+    backgroundSummary: string;
+    initialJournalNote?: string;
+  }): Promise<UserProfile>;
   getCourses(): Promise<Course[]>;
   createCourse(payload: { code: string; title: string; semester?: string; examDate?: string | null }): Promise<Course>;
   getCalendarEvents(): Promise<CalendarEvent[]>;
@@ -125,9 +146,38 @@ export interface StudyApiClient {
     courseId?: string | null;
     eventDate: string;
     eventTime: string;
+    endTime?: string | null;
     title: string;
+    description?: string;
     eventType: CalendarEventType;
   }): Promise<CalendarEvent>;
+  updateCalendarEvent(
+    eventId: string,
+    payload: Partial<{
+      courseId: string | null;
+      eventDate: string;
+      eventTime: string;
+      endTime: string | null;
+      title: string;
+      description: string;
+      eventType: CalendarEventType;
+    }>
+  ): Promise<CalendarEvent>;
+  deleteCalendarEvent(eventId: string): Promise<void>;
+  syncGoogleCalendar(payload?: { accessToken?: string; calendarId?: string }): Promise<GoogleCalendarSyncResponse>;
+  getJournals(filters?: { courseId?: string; entryType?: JournalEntryType; mockExamId?: string }): Promise<JournalEntry[]>;
+  createJournal(payload: {
+    courseId?: string | null;
+    mockExamId?: string | null;
+    entryType: JournalEntryType;
+    title: string;
+    contentMd: string;
+    scoreSnapshot?: number | null;
+    confidenceLevel?: number | null;
+    mistakeTags?: string[];
+  }): Promise<JournalEntry>;
+  deleteJournal(journalId: string): Promise<void>;
+  getExamProgress(courseId?: string): Promise<ExamProgressSummary>;
 
   // M1: Knowledge, Folder Upload Auto-Classify, Hybrid RAG, Graph & Exam DNA
   getDocuments(courseId: string): Promise<DocumentItem[]>;
@@ -290,6 +340,17 @@ export function createHttpStudyService(
   };
 
   return {
+    async register(payload) {
+      const data = await requestJson<AuthLoginResponse>("/api/v1/auth/register", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      if (data.accessToken) {
+        setAuthToken(data.accessToken);
+      }
+      return data;
+    },
+
     async login(email, password) {
       const data = await requestJson<AuthLoginResponse>("/api/v1/auth/login", {
         method: "POST",
@@ -316,6 +377,13 @@ export function createHttpStudyService(
       });
     },
 
+    async completeOnboarding(payload) {
+      return requestJson<UserProfile>("/api/v1/profile/onboarding", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+    },
+
     async getCourses() {
       return requestJson<Course[]>("/api/v1/courses");
     },
@@ -336,6 +404,53 @@ export function createHttpStudyService(
         method: "POST",
         body: JSON.stringify(payload),
       });
+    },
+
+    async updateCalendarEvent(eventId, payload) {
+      return requestJson<CalendarEvent>(`/api/v1/calendar/events/${encodeURIComponent(eventId)}`, {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      });
+    },
+
+    async deleteCalendarEvent(eventId) {
+      await requestJson<void>(`/api/v1/calendar/events/${encodeURIComponent(eventId)}`, {
+        method: "DELETE",
+      });
+    },
+
+    async syncGoogleCalendar(payload) {
+      return requestJson<GoogleCalendarSyncResponse>("/api/v1/calendar/google/sync", {
+        method: "POST",
+        body: JSON.stringify(payload ?? {}),
+      });
+    },
+
+    async getJournals(filters) {
+      const params = new URLSearchParams();
+      if (filters?.courseId) params.set("courseId", filters.courseId);
+      if (filters?.entryType) params.set("entryType", filters.entryType);
+      if (filters?.mockExamId) params.set("mockExamId", filters.mockExamId);
+      const qs = params.toString() ? `?${params.toString()}` : "";
+      return requestJson<JournalEntry[]>(`/api/v1/journals${qs}`);
+    },
+
+    async createJournal(payload) {
+      return requestJson<JournalEntry>("/api/v1/journals", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+    },
+
+    async deleteJournal(journalId) {
+      await requestJson<void>(`/api/v1/journals/${encodeURIComponent(journalId)}`, {
+        method: "DELETE",
+      });
+    },
+
+    async getExamProgress(courseId) {
+      const qs = courseId ? `?courseId=${encodeURIComponent(courseId)}` : "";
+      return requestJson<ExamProgressSummary>(`/api/v1/journals/exam-progress${qs}`);
     },
 
     async getDocuments(courseId) {
@@ -360,7 +475,10 @@ export function createHttpStudyService(
 
     async uploadDocumentBatch(courseId, files, docType = "auto") {
       if (files.length === 0) {
-        return { items: [], rejected: [] };
+        throw new ApiClientError("Vui lòng chọn ít nhất 1 tệp để tải lên.", {
+          status: 400,
+          code: "VALIDATION_ERROR",
+        });
       }
       if (files.length > MAX_BATCH_UPLOAD_FILES) {
         throw new ApiClientError(
@@ -368,27 +486,45 @@ export function createHttpStudyService(
           { status: 400, code: "VALIDATION_ERROR" }
         );
       }
-      const oversized = files.find((f) => f.size > MAX_UPLOAD_FILE_BYTES);
-      if (oversized) {
-        throw new ApiClientError(`Tệp "${oversized.name}" vượt quá giới hạn 15MB/tệp.`, {
-          status: 400,
-          code: "VALIDATION_ERROR",
-        });
+
+      // Contract v2.1 (PR #2 M1): Filter oversized files individually instead of blocking the entire batch
+      const validFiles: UploadFileInput[] = [];
+      const clientRejected: BatchUploadResult["rejected"] = [];
+      files.forEach((f, index) => {
+        if (f.size > MAX_UPLOAD_FILE_BYTES) {
+          clientRejected.push({
+            index,
+            filename: f.name,
+            code: "FILE_TOO_LARGE",
+            reason: "Vượt giới hạn 15MB/tệp",
+          });
+        } else {
+          validFiles.push(f);
+        }
+      });
+
+      if (validFiles.length === 0) {
+        return { items: [], rejected: clientRejected };
       }
 
       const form = new FormData();
       form.append("doc_type", docType);
-      for (const file of files) {
+      for (const file of validFiles) {
         appendFileToFormData(form, "files", file);
       }
 
-      return requestJson<BatchUploadResult>(
+      const serverResult = await requestJson<BatchUploadResult>(
         `/api/v1/courses/${encodeURIComponent(courseId)}/documents/batch`,
         {
           method: "POST",
           body: form,
         }
       );
+
+      return {
+        items: serverResult.items,
+        rejected: [...clientRejected, ...(serverResult.rejected ?? [])],
+      };
     },
 
     async retryDocument(courseId, docId) {

@@ -170,4 +170,42 @@ describe("HTTP Study API Client — Contract v2 Alignment", () => {
     });
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it("filters oversized files into rejected[] and still submits valid files in batch (Contract v2.1)", async () => {
+    const fetchMock = vi.fn<typeof fetch>(async (input) => {
+      expect(String(input)).toContain("/api/v1/courses/co2003/documents/batch");
+      return jsonResponse({
+        items: [
+          {
+            id: "doc-ok",
+            courseId: "co2003",
+            docType: "slides",
+            filename: "ok.pdf",
+            sha256Hash: "abc123",
+            pageCount: 12,
+            status: "UPLOADED",
+            failedStep: null,
+            errorMessage: null,
+            createdAt: "2026-12-05T00:00:00Z",
+          },
+        ],
+        rejected: [],
+      });
+    });
+
+    const client = createHttpStudyService("http://localhost:8000", fetchMock);
+    const result = await client.uploadDocumentBatch("co2003", [
+      { name: "ok.pdf", size: 2048 },
+      { name: "huge.pdf", size: MAX_UPLOAD_FILE_BYTES + 1 },
+    ]);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(result.items).toHaveLength(1);
+    expect(result.rejected).toHaveLength(1);
+    expect(result.rejected[0]).toMatchObject({
+      index: 1,
+      filename: "huge.pdf",
+      code: "FILE_TOO_LARGE",
+    });
+  });
 });

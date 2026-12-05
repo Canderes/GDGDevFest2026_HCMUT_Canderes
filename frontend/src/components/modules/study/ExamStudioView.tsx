@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
+  BookMarked,
   CheckCircle2,
   ClipboardCheck,
   Clock,
@@ -11,9 +12,11 @@ import {
   Flame,
   Info,
   Play,
+  Plus,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
+  TrendingUp,
   X,
   XCircle,
 } from "lucide-react";
@@ -121,7 +124,41 @@ const INITIAL_EXAM_SETS: ExamSetItem[] = [
  * - Khi chọn đề thi -> hiển thị Pop-up thông tin tổng quan đề thi trước khi bấm Bắt đầu làm bài.
  */
 export function ExamStudioView() {
-  const { courses, activeCourseId, setActiveCourseId, documents, updateNodeMastery, showToast } = useWorkspace();
+  const {
+    courses,
+    activeCourseId,
+    setActiveCourseId,
+    documents,
+    journals,
+    addJournalEntry,
+    updateNodeMastery,
+    showToast,
+  } = useWorkspace();
+
+  // Exam Journal & Progress State
+  const [reflectionNote, setReflectionNote] = useState("");
+  const [reflectionConfidence, setReflectionConfidence] = useState<number>(4);
+  const [reflectionSaved, setReflectionSaved] = useState(false);
+  const [savingReflection, setSavingReflection] = useState(false);
+
+  const courseExamJournals = useMemo(
+    () =>
+      journals
+        .filter((j) => j.entryType === "exam_reflection" && j.courseId === activeCourseId)
+        .slice()
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+    [journals, activeCourseId]
+  );
+
+  const examProgressStats = useMemo(() => {
+    const scored = courseExamJournals
+      .map((j) => j.scoreSnapshot)
+      .filter((v): v is number => typeof v === "number");
+    const latest = scored.length ? scored[scored.length - 1] : null;
+    const prev = scored.length >= 2 ? scored[scored.length - 2] : null;
+    const delta = latest !== null && prev !== null ? Number((latest - prev).toFixed(2)) : null;
+    return { total: courseExamJournals.length, latest, prev, delta };
+  }, [courseExamJournals]);
 
   const [examSets, setExamSets] = useState<ExamSetItem[]>(INITIAL_EXAM_SETS);
   const [periodTab, setPeriodTab] = useState<ExamPeriod>("midterm");
@@ -474,12 +511,86 @@ export function ExamStudioView() {
                   Nộp bài ngay ({answered}/{total} câu)
                 </button>
               ) : (
-                <button
-                  onClick={() => setRunningExamId(null)}
-                  className="w-full rounded-2xl border border-white/15 bg-white/10 py-3 text-xs font-bold text-stone-100 hover:bg-white/15"
-                >
-                  Quay lại danh sách Đề thi
-                </button>
+                <div className="space-y-3">
+                  {/* Post-Exam Progress Journal Box */}
+                  <div className="rounded-2xl border border-[#e6c87a]/30 bg-[#e6c87a]/[0.06] p-3">
+                    <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#f4dfa1]">
+                      <BookMarked className="h-3.5 w-3.5 text-[#e6c87a]" />
+                      <span>Ghi Nhật ký Giải đề (Exam Journal)</span>
+                    </div>
+                    {reflectionSaved ? (
+                      <div className="mt-2 flex items-center gap-1.5 text-[11px] text-emerald-300">
+                        <CheckCircle2 className="h-3.5 w-3.5" /> Đã lưu tiến độ ({((right / Math.max(1, total)) * 10).toFixed(1)}/10) vào Exam Journal!
+                      </div>
+                    ) : (
+                      <div className="mt-2 space-y-2">
+                        <textarea
+                          rows={2}
+                          placeholder="Rút kinh nghiệm: câu nào bị nhầm, cần chú ý gì cho lần giải sau..."
+                          value={reflectionNote}
+                          onChange={(e) => setReflectionNote(e.target.value)}
+                          className="w-full rounded-xl border border-white/10 bg-black/40 p-2 text-[11px] text-stone-100 placeholder:text-stone-500 focus:border-[#e6c87a]/50 focus:outline-none"
+                        />
+                        <div className="flex items-center justify-between text-[10px] text-stone-300">
+                          <span>Độ tự tin:</span>
+                          <div className="flex gap-1">
+                            {[1, 2, 3, 4, 5].map((lv) => (
+                              <button
+                                key={lv}
+                                type="button"
+                                onClick={() => setReflectionConfidence(lv)}
+                                className={`h-6 w-6 rounded-lg font-mono font-bold transition ${
+                                  reflectionConfidence === lv
+                                    ? "bg-[#e6c87a] text-[#131912]"
+                                    : "bg-white/10 text-stone-300 hover:bg-white/20"
+                                }`}
+                              >
+                                {lv}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={savingReflection || !reflectionNote.trim()}
+                          onClick={async () => {
+                            setSavingReflection(true);
+                            try {
+                              await addJournalEntry({
+                                courseId: runningExam.courseId,
+                                mockExamId: runningExam.id,
+                                entryType: "exam_reflection",
+                                title: `Nhật ký: ${runningExam.title.slice(0, 60)}`,
+                                contentMd: reflectionNote.trim(),
+                                scoreSnapshot: Number(((right / Math.max(1, total)) * 10).toFixed(1)),
+                                confidenceLevel: reflectionConfidence,
+                                mistakeTags: [],
+                              });
+                              setReflectionSaved(true);
+                              setReflectionNote("");
+                            } finally {
+                              setSavingReflection(false);
+                            }
+                          }}
+                          className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#e6c87a] py-2 text-[11px] font-bold text-[#131912] disabled:opacity-40"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          <span>{savingReflection ? "Đang lưu..." : "Lưu Nhật ký Tiến độ"}</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  <button
+                    onClick={() => {
+                      setRunningExamId(null);
+                      setReflectionSaved(false);
+                    }}
+                    className="w-full rounded-2xl border border-white/15 bg-white/10 py-3 text-xs font-bold text-stone-100 hover:bg-white/15"
+                  >
+                    Quay lại danh sách Đề thi
+                  </button>
+                </div>
               )}
             </div>
           </aside>
@@ -707,6 +818,95 @@ export function ExamStudioView() {
                 </div>
               ))}
             </div>
+          </div>
+
+          {/* EXAM PROGRESS & REFLECTION JOURNAL (Tracks score trend & improvement per subject) */}
+          <div className="glass-panel mt-5 rounded-3xl p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+              <div className="flex items-center gap-2">
+                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-300">
+                  <TrendingUp className="h-4 w-4" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-bold text-stone-100">Exam Journal — Tiến độ &amp; Sự tiến bộ</h2>
+                  <p className="text-[11px] text-stone-400">
+                    Theo dõi điểm số, độ tự tin và bài học rút ra sau mỗi lần giải đề
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 font-mono text-xs">
+                <span className="rounded-xl bg-white/5 px-2.5 py-1 text-stone-200">
+                  {examProgressStats.total} lần giải
+                </span>
+                {examProgressStats.latest !== null && (
+                  <span className="rounded-xl bg-[#e6c87a]/15 px-2.5 py-1 font-bold text-[#f4dfa1]">
+                    Gần nhất: {examProgressStats.latest}/10
+                  </span>
+                )}
+                {examProgressStats.delta !== null && (
+                  <span
+                    className={`rounded-xl px-2.5 py-1 font-bold ${
+                      examProgressStats.delta >= 0
+                        ? "bg-emerald-500/20 text-emerald-300"
+                        : "bg-rose-500/20 text-rose-300"
+                    }`}
+                  >
+                    {examProgressStats.delta >= 0 ? `+${examProgressStats.delta}` : examProgressStats.delta} điểm
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {courseExamJournals.length === 0 ? (
+              <div className="mt-4 rounded-2xl border border-dashed border-white/10 p-5 text-center text-xs text-stone-400">
+                Chưa có nhật ký giải đề cho môn này. Hãy làm 1 đề ở trên và ghi lại rút kinh nghiệm sau khi nộp bài!
+              </div>
+            ) : (
+              <div className="mt-4 space-y-2.5">
+                {courseExamJournals
+                  .slice()
+                  .reverse()
+                  .map((entry) => (
+                    <div
+                      key={entry.id}
+                      className="rounded-2xl border border-white/10 bg-black/25 p-3.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <BookMarked className="h-3.5 w-3.5 text-[#e6c87a]" />
+                          <span className="text-xs font-bold text-stone-100">{entry.title}</span>
+                        </div>
+                        <div className="flex items-center gap-2 font-mono text-[11px]">
+                          {typeof entry.scoreSnapshot === "number" && (
+                            <span className="rounded-lg bg-emerald-500/15 px-2 py-0.5 font-bold text-emerald-300">
+                              {entry.scoreSnapshot}/10
+                            </span>
+                          )}
+                          {typeof entry.confidenceLevel === "number" && (
+                            <span className="rounded-lg bg-white/10 px-2 py-0.5 text-stone-300">
+                              Tự tin {entry.confidenceLevel}/5
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <p className="mt-1.5 text-[11px] leading-relaxed text-stone-300">{entry.contentMd}</p>
+                      {entry.mistakeTags.length > 0 && (
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {entry.mistakeTags.map((t, i) => (
+                            <span
+                              key={i}
+                              className="rounded-md bg-rose-500/15 px-2 py-0.5 text-[10px] font-medium text-rose-200"
+                            >
+                              Lưu ý: {t}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+              </div>
+            )}
           </div>
         </div>
       </div>

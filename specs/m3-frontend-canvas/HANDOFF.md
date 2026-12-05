@@ -4,11 +4,18 @@
 - **Owner:** Member 4 + AI
 - **Cập nhật lần cuối:** 2026-12-05
 - **Nhánh Git đang làm:** `feat/m3-contract-v2-sync`
-- **Trạng thái hiện tại:** `IN_REVIEW` (Sẵn sàng PR #1 vào `main` & bật `NEXT_PUBLIC_USE_MOCK=false` ngay khi M0/M1/M2 hoàn thiện Backend)
+- **Trạng thái hiện tại:** `DONE_V2_1_CORE_UI` (PR #1 đã merge + cập nhật UI theo Contract v2.1 ngay trên `main`)
 
 ---
 
 ## 1. Đã hoàn thành
+
+### Đợt 3 — Cập nhật UI & Client theo Contract v2.1 (Core Flow Focus)
+- **Đăng ký ban đầu & Context không tag (`AuthLandingView.tsx`, `ProfileConfigView.tsx`):** Thêm tab **Đăng ký ban đầu** tạo tài khoản + `backgroundSummary` + mục journal khởi đầu; bỏ 3 thẻ tag phong cách (`STYLES`) và tag chip yếu điểm, bổ sung **Nhật ký Học tập (`Learning Journal`)** ngay trong Tab Hồ sơ.
+- **Lịch chủ động cục bộ + Đồng bộ Google Calendar (`SecondBrainDashboard.tsx`):** Bổ sung modal **Tạo lịch / Sự kiện** (lưu DB riêng độc lập), xóa sự kiện, và nút trạng thái **Đồng bộ Google Calendar** tùy chọn.
+- **Exam Progress Journal (`ExamStudioView.tsx`):** Thêm panel **Exam Journal** theo dõi số lần giải, điểm gần nhất, mức tăng/giảm (`scoreDelta`) và form ghi nhật ký rút kinh nghiệm ngay sau khi nộp bài.
+- **Tập trung Luồng chính (`RightFeatureDock.tsx`):** Rút gọn thanh Dock về 6 màn hình lõi (tạm ẩn Tab 6 Active Recall & Tab 7 QnA về P2).
+- **Đồng bộ Batch Upload với M1 PR #2 (`api-client.ts`):** Lọc riêng file `>15MB` vào `rejected[{ index, filename, code, reason }]`, vẫn gửi các file hợp lệ lên Backend (**22/22 Vitest tests PASS**, lint 0, static export build pass).
 
 ### Đợt 1 — Prototype v3.1 (Đã khóa UI 8 màn hình)
 - **Màn hình Đăng nhập (`AuthLandingView.tsx`)**, **Top Bar (`TopStatusBar.tsx`)** có Streak Pill kiểu LeetCode & chip User.
