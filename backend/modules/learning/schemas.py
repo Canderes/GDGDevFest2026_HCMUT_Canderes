@@ -66,6 +66,10 @@ class SubmitMockExamRequest(CamelModel):
     # questionId -> chosen option index (unanswered questions are simply absent)
     answers: dict[str, int] = Field(default_factory=dict)
     flagged_ids: list[str] = Field(default_factory=list)
+    # Contract v2.1 optional reflection fields (journal is still written automatically without them)
+    reflection_note: str | None = Field(default=None, max_length=1000)
+    confidence_level: int | None = Field(default=None, ge=1, le=5)
+    mistake_tags: list[str] = Field(default_factory=list, max_length=10)
 
 
 class MasteryUpdateOut(CamelModel):
@@ -83,6 +87,10 @@ class SubmitMockExamResponse(CamelModel):
     total_count: int
     already_submitted: bool = False
     mastery_updates: list[MasteryUpdateOut] = Field(default_factory=list)
+    # Contract v2.1 Auto Exam Journal: score change vs the previous submitted exam of this course (0..10 scale)
+    score_delta: float | None = None
+    journal_entry_id: str | None = None
+    weak_topics: list[str] = Field(default_factory=list)
 
 
 # ---------- Gemini structured output (plain BaseModel: simple types only for response_schema) ----------

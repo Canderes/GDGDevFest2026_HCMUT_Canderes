@@ -246,3 +246,69 @@ async def test_live_path_top_up_is_bounded(app_and_client, auth_headers: dict) -
         app.dependency_overrides.pop(get_gateway, None)
     assert len(fake.calls) == 2  # 1 planned batch + 1 top-up, never more
     assert exam["questionCount"] == len(exam["questions"]) == 4
+
+
+# ---------------- Contract v2.1: Auto Exam Journal on submit ----------------
+
+from db.models import LearningJournal  # noqa: E402
+
+
+async def _journals(exam_id: str) -> list[LearningJournal]:
+    import uuid as _uuid
+
+    async with get_session_factory()() as session:
+        return list(
+            (
+                await session.execute(
+                    select(LearningJournal).where(LearningJournal.mock_exam_id == _uuid.UUID(exam_id))
+                )
+            ).scalars()
+        )
+
+
+@pytest.mark.asyncio
+async def test_submit_writes_exam_journal_with_score_delta(client: AsyncClient, auth_headers: dict) -> None:
+    exam1 = await _generate(client, auth_headers, questionCount=4)
+    all_right = {q["id"]: q["correctIndex"] for q in exam1["questions"]}
+    r1 = (await client.post(f"/api/v1/mock-exams/{exam1['id']}/submit", json={"answers": all_right}, headers=auth_headers)).json()
+    assert r1["journalEntryId"] and r1["weakTopics"] == []
+    assert r1["scoreDelta"] is not None  # seed already has earlier exam_reflection entries for CO2003
+
+    rows = await _journals(exam1["id"])
+    assert len(rows) == 1
+    j = rows[0]
+    assert j.entry_type == "exam_reflection" and j.score_snapshot == 10.0 and str(j.id) == r1["journalEntryId"]
+
+    exam2 = await _generate(client, auth_headers, questionCount=4)
+    all_wrong = {q["id"]: (q["correctIndex"] + 1) % 4 for q in exam2["questions"]}
+    r2 = (await client.post(f"/api/v1/mock-exams/{exam2['id']}/submit", json={"answers": all_wrong}, headers=auth_headers)).json()
+    assert r2["score"] == 0.0
+    assert r2["scoreDelta"] == -10.0  # 0/10 vs previous 10/10
+    labels = {q["conceptLabel"] for q in exam2["questions"]}
+    assert r2["weakTopics"] and set(r2["weakTopics"]) <= labels  # wrong answers -> weak topics
+
+    # double submit: no second journal, same journal id + delta returned
+    again = (await client.post(f"/api/v1/mock-exams/{exam2['id']}/submit", json={"answers": {}}, headers=auth_headers)).json()
+    assert again["alreadySubmitted"] is True
+    assert again["journalEntryId"] == r2["journalEntryId"] and again["scoreDelta"] == -10.0
+    assert len(await _journals(exam2["id"])) == 1
+
+
+@pytest.mark.asyncio
+async def test_submit_optional_reflection_fields(client: AsyncClient, auth_headers: dict) -> None:
+    exam = await _generate(client, auth_headers, questionCount=2)
+    res = await client.post(
+        f"/api/v1/mock-exams/{exam['id']}/submit",
+        json={"answers": {}, "reflectionNote": "Hết giờ ở câu cuối", "confidenceLevel": 2, "mistakeTags": ["quan_ly_thoi_gian"]},
+        headers=auth_headers,
+    )
+    assert res.status_code == 200, res.text
+    assert "quan_ly_thoi_gian" in res.json()["weakTopics"]
+    j = (await _journals(exam["id"]))[0]
+    assert "Hết giờ ở câu cuối" in j.content_md and j.confidence_level == 2
+    assert "quan_ly_thoi_gian" in j.mistake_tags_json
+
+    bad = await client.post(
+        f"/api/v1/mock-exams/{exam['id']}/submit", json={"answers": {}, "confidenceLevel": 7}, headers=auth_headers
+    )
+    assert bad.status_code == 422

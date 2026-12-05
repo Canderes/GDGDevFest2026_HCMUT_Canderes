@@ -27,6 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.config import get_settings
 from core.contracts import ConceptNodeDTO, KnowledgeServiceProtocol, SearchChunkDTO
+from core.journal_service import record_exam_completion_journal
 from core.schemas import AppError
 from core.vertex_gateway import VertexGateway
 from db.models import Course, MockExam
@@ -474,6 +475,58 @@ def _grade(questions: list[dict[str, Any]], answers: dict[str, int]) -> tuple[in
     return correct, per_concept
 
 
+def _weak_topics(questions: list[dict[str, Any]], answers: dict[str, int], extra_tags: list[str]) -> list[str]:
+    """Concept labels of wrongly answered questions (most-missed first) + student's own mistake tags."""
+    misses: dict[str, int] = {}
+    for q in questions:
+        if answers.get(q["id"]) != q["correctIndex"]:
+            label = (q.get("conceptLabel") or "").strip()
+            if label:
+                misses[label] = misses.get(label, 0) + 1
+    ranked = [label for label, _ in sorted(misses.items(), key=lambda kv: -kv[1])]
+    tags = [t.strip()[:60] for t in extra_tags if t and t.strip()]
+    return list(dict.fromkeys(ranked + tags))[:6]
+
+
+async def _write_exam_journal(
+    session: AsyncSession,
+    *,
+    user_id: UUID,
+    course_id: UUID,
+    exam_id: UUID,
+    exam_title: str,
+    score_percent: float,
+    correct: int,
+    total: int,
+    weak_topics: list[str],
+    body: SubmitMockExamRequest,
+) -> tuple[str | None, float | None]:
+    """Contract v2.1 Auto Exam Journal (M0 journal_service). Never breaks the already-saved grade."""
+    try:
+        entry, score_delta = await record_exam_completion_journal(
+            session,
+            user_id=user_id,
+            course_id=course_id,
+            mock_exam_id=exam_id,
+            exam_title=exam_title,
+            score_10=score_percent / 10.0,
+            correct_count=correct,
+            total_count=total,
+            weak_topics=weak_topics,
+        )
+        if body.reflection_note and body.reflection_note.strip():
+            entry.content_md = f"{entry.content_md}\n\nGhi chú của sinh viên: {body.reflection_note.strip()}"
+        if body.confidence_level is not None:
+            entry.confidence_level = body.confidence_level  # student's self-assessment wins over inferred value
+        entry_id = str(entry.id)
+        await session.commit()
+        return entry_id, score_delta
+    except Exception:  # noqa: BLE001
+        await session.rollback()
+        logger.exception("Auto exam journal failed; exam result is kept")
+        return None, None
+
+
 async def submit_mock_exam(
     session: AsyncSession, *, user_id: UUID, exam_id: UUID, body: SubmitMockExamRequest
 ) -> SubmitMockExamResponse:
@@ -481,21 +534,28 @@ async def submit_mock_exam(
     if exam is None or exam.user_id != user_id:
         raise AppError("NOT_FOUND", "Không tìm thấy đề thi.", status_code=404, details={"examId": str(exam_id)})
 
-    exam_id_str = str(exam.id)  # captured before commits (expired ORM attrs can't lazy-load in async)
+    # Capture plain values before any commit (expired ORM attrs can't lazy-load in async)
+    exam_uuid = exam.id
+    exam_id_str = str(exam.id)
+    course_id = exam.course_id
+    exam_title = exam.title
     questions = list(exam.questions_json or [])
     total = len(questions)
     meta = dict(exam.answers_json or {})
 
     if exam.status == "SUBMITTED":
-        # Idempotent: a double click must not grade twice or move mastery twice
-        stored = meta.get("answers") or {}
-        correct, _ = _grade(questions, {k: int(v) for k, v in stored.items()})
+        # Idempotent: a double click must not grade twice, move mastery twice or write a 2nd journal
+        stored = {k: int(v) for k, v in (meta.get("answers") or {}).items()}
+        correct, _ = _grade(questions, stored)
         return SubmitMockExamResponse(
             exam_id=exam_id_str,
             score=float(exam.score or 0.0),
             correct_count=correct,
             total_count=total,
             already_submitted=True,
+            score_delta=meta.get("scoreDelta"),
+            journal_entry_id=meta.get("journalEntryId"),
+            weak_topics=list(meta.get("weakTopics") or []),
         )
 
     valid_ids = {q["id"] for q in questions}
@@ -503,12 +563,14 @@ async def submit_mock_exam(
     flagged = [fid for fid in body.flagged_ids if fid in valid_ids]
     correct, per_concept = _grade(questions, answers)
     score = round(100.0 * correct / total, 1) if total else 0.0
+    weak_topics = _weak_topics(questions, answers, body.mistake_tags)
 
     meta.update(
         {
             "answers": answers,
             "correctCount": correct,
             "totalCount": total,
+            "weakTopics": weak_topics,
             "submittedAt": datetime.now(timezone.utc).isoformat(),
         }
     )
@@ -516,8 +578,28 @@ async def submit_mock_exam(
     exam.flagged_ids = flagged
     exam.score = score
     exam.status = "SUBMITTED"
-    await session.commit()
+    await session.commit()  # 1) the grade is saved first, whatever happens next
 
+    # 2) Auto Exam Journal (scoreDelta vs previous exam of this course)
+    journal_id, score_delta = await _write_exam_journal(
+        session,
+        user_id=user_id,
+        course_id=course_id,
+        exam_id=exam_uuid,
+        exam_title=exam_title,
+        score_percent=score,
+        correct=correct,
+        total=total,
+        weak_topics=weak_topics,
+        body=body,
+    )
+    if journal_id is not None:
+        exam_row = await session.get(MockExam, exam_uuid)
+        if exam_row is not None:
+            exam_row.answers_json = {**meta, "journalEntryId": journal_id, "scoreDelta": score_delta}
+            await session.commit()
+
+    # 3) Mastery EMA heatmap
     concept_scores: dict[UUID, float] = {}
     for node_id, (ok, n) in per_concept.items():
         try:
@@ -532,4 +614,7 @@ async def submit_mock_exam(
         correct_count=correct,
         total_count=total,
         mastery_updates=updates,  # type: ignore[arg-type]
+        score_delta=score_delta,
+        journal_entry_id=journal_id,
+        weak_topics=weak_topics,
     )

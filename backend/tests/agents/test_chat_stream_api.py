@@ -208,3 +208,20 @@ async def test_empty_model_answer_becomes_friendly_error(app_and_client, auth_he
     errors = [e for e in events if e["type"] == "error"]
     assert len(errors) == 1 and errors[0]["recoverable"] is True
     assert events[-1]["type"] == "done"
+
+
+@pytest.mark.asyncio
+async def test_prompt_uses_background_summary_and_journals(app_and_client, auth_headers: dict) -> None:
+    """Contract v2.1: chat personalizes from backgroundSummary + auto-journals instead of style tags."""
+    app, client = app_and_client
+    fake = FakeGateway(text="ok")
+    app.dependency_overrides[get_gateway] = lambda: fake
+    try:
+        await _chat(client, auth_headers, "Ôn AVL thế nào?")
+    finally:
+        app.dependency_overrides.pop(get_gateway, None)
+    prompt = fake.calls[0]["prompt"]
+    assert "kéo điểm môn CO2003" in prompt                       # seeded backgroundSummary
+    assert "Nhật ký giải đề thử GK CO2003" in prompt              # seeded exam_reflection journal
+    assert prompt.index("Ngữ cảnh cá nhân") < prompt.index("<student_input>")
+    assert "Hồ sơ sinh viên: ngành" in fake.calls[0]["system_instruction"]
