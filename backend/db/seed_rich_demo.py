@@ -52,7 +52,7 @@ CO2003_NODES: list[dict] = [
         "exam_weight": 0.18,
         "hotspot": False,
         "mastery": 0.88,
-        "pos": (80.0, 220.0),
+        "pos": (60.0, 280.0),
         "citations": [{"file": "CO2003_De_Cuong_Mon_Hoc_2026.pdf", "pages": [3, 4]}],
     },
     {
@@ -63,7 +63,7 @@ CO2003_NODES: list[dict] = [
         "exam_weight": 0.22,
         "hotspot": False,
         "mastery": 0.81,
-        "pos": (260.0, 120.0),
+        "pos": (440.0, 60.0),
         "citations": [{"file": "CO2003_Slide_Ch05_AVL_BST.pdf", "pages": [6, 9]}],
     },
     {
@@ -74,7 +74,7 @@ CO2003_NODES: list[dict] = [
         "exam_weight": 0.41,
         "hotspot": True,
         "mastery": 0.34,
-        "pos": (460.0, 80.0),
+        "pos": (820.0, 60.0),
         "citations": [{"file": "CO2003_Slide_Ch05_AVL_BST.pdf", "pages": [14, 19]}, {"file": "CO2003_De_Thi_GK_HK251.pdf", "pages": [2, 3]}],
     },
     {
@@ -85,7 +85,7 @@ CO2003_NODES: list[dict] = [
         "exam_weight": 0.24,
         "hotspot": False,
         "mastery": 0.46,
-        "pos": (660.0, 80.0),
+        "pos": (1200.0, 60.0),
         "citations": [{"file": "CO2003_Slide_Ch05_AVL_BST.pdf", "pages": [31, 36]}],
     },
     {
@@ -96,7 +96,7 @@ CO2003_NODES: list[dict] = [
         "exam_weight": 0.25,
         "hotspot": False,
         "mastery": 0.64,
-        "pos": (260.0, 260.0),
+        "pos": (440.0, 300.0),
         "citations": [{"file": "CO2003_De_Thi_GK_HK251.pdf", "pages": [4]}],
     },
     {
@@ -107,7 +107,7 @@ CO2003_NODES: list[dict] = [
         "exam_weight": 0.31,
         "hotspot": True,
         "mastery": 0.72,
-        "pos": (260.0, 380.0),
+        "pos": (440.0, 540.0),
         "citations": [{"file": "CO2003_De_Thi_GK_HK251.pdf", "pages": [1, 2]}],
     },
     {
@@ -118,7 +118,7 @@ CO2003_NODES: list[dict] = [
         "exam_weight": 0.28,
         "hotspot": False,
         "mastery": 0.55,
-        "pos": (460.0, 360.0),
+        "pos": (820.0, 540.0),
         "citations": [{"file": "CO2003_De_Thi_CK_HK242.pdf", "pages": [3]}],
     },
     {
@@ -129,7 +129,7 @@ CO2003_NODES: list[dict] = [
         "exam_weight": 0.34,
         "hotspot": True,
         "mastery": 0.52,
-        "pos": (460.0, 220.0),
+        "pos": (820.0, 300.0),
         "citations": [{"file": "CO2003_Slide_Ch07_Graph_Dijkstra.pdf", "pages": [8, 15]}],
     },
     {
@@ -140,7 +140,7 @@ CO2003_NODES: list[dict] = [
         "exam_weight": 0.38,
         "hotspot": True,
         "mastery": 0.29,
-        "pos": (670.0, 210.0),
+        "pos": (1200.0, 280.0),
         "citations": [{"file": "CO2003_Slide_Ch07_Graph_Dijkstra.pdf", "pages": [22, 29]}, {"file": "CO2003_De_Thi_CK_HK242.pdf", "pages": [5, 6]}],
     },
     {
@@ -151,7 +151,7 @@ CO2003_NODES: list[dict] = [
         "exam_weight": 0.26,
         "hotspot": False,
         "mastery": 0.44,
-        "pos": (670.0, 340.0),
+        "pos": (1200.0, 520.0),
         "citations": [{"file": "CO2003_Slide_Ch07_Graph_Dijkstra.pdf", "pages": [31, 37]}],
     },
 ]
@@ -180,7 +180,7 @@ MT1003_NODES: list[dict] = [
         "exam_weight": 0.24,
         "hotspot": False,
         "mastery": 0.82,
-        "pos": (120.0, 180.0),
+        "pos": (60.0, 200.0),
         "citations": [{"file": "MT1003_De_Thi_GK_HK251.pdf", "pages": [1]}],
     },
     {
@@ -191,7 +191,7 @@ MT1003_NODES: list[dict] = [
         "exam_weight": 0.33,
         "hotspot": True,
         "mastery": 0.61,
-        "pos": (320.0, 120.0),
+        "pos": (440.0, 60.0),
         "citations": [{"file": "MT1003_De_Thi_GK_HK251.pdf", "pages": [2]}],
     },
     {
@@ -202,7 +202,7 @@ MT1003_NODES: list[dict] = [
         "exam_weight": 0.29,
         "hotspot": False,
         "mastery": 0.58,
-        "pos": (320.0, 260.0),
+        "pos": (440.0, 340.0),
         "citations": [{"file": "MT1003_Slide_Tich_Phan_Suy_Rong.pdf", "pages": [4, 10]}],
     },
     {
@@ -213,7 +213,7 @@ MT1003_NODES: list[dict] = [
         "exam_weight": 0.42,
         "hotspot": True,
         "mastery": 0.31,
-        "pos": (540.0, 150.0),
+        "pos": (820.0, 120.0),
         "citations": [{"file": "MT1003_Slide_Tich_Phan_Suy_Rong.pdf", "pages": [18, 28]}, {"file": "MT1003_De_Thi_GK_HK251.pdf", "pages": [4]}],
     },
     {
@@ -224,7 +224,7 @@ MT1003_NODES: list[dict] = [
         "exam_weight": 0.35,
         "hotspot": True,
         "mastery": 0.42,
-        "pos": (540.0, 290.0),
+        "pos": (820.0, 380.0),
         "citations": [{"file": "MT1003_Slide_Tich_Phan_Suy_Rong.pdf", "pages": [30, 34]}],
     },
     {
@@ -235,7 +235,7 @@ MT1003_NODES: list[dict] = [
         "exam_weight": 0.36,
         "hotspot": True,
         "mastery": 0.38,
-        "pos": (740.0, 220.0),
+        "pos": (1200.0, 240.0),
         "citations": [{"file": "MT1003_De_Thi_GK_HK251.pdf", "pages": [5]}],
     },
 ]
@@ -260,6 +260,12 @@ async def upsert_course_graph_and_mastery(
         n.concept_key: n
         for n in (await session.execute(select(ConceptNode).where(ConceptNode.course_id == course_id))).scalars().all()
     }
+    valid_keys = {spec["key"] for spec in nodes_spec}
+    for old_key, old_node in list(existing_nodes.items()):
+        if old_key not in valid_keys:
+            await session.delete(old_node)
+            del existing_nodes[old_key]
+    await session.flush()
     now = datetime.now(timezone.utc)
     key_to_node: dict[str, ConceptNode] = {}
 
@@ -487,27 +493,68 @@ async def upsert_exam_dna_reports(session: AsyncSession) -> None:
             COURSE_DSA_ID,
             2,
             {
-                "hotspots": [
-                    {"conceptKey": "avl_rotations", "label": "Cây AVL & 4 Phép quay cân bằng", "weight": 0.41, "frequency": "2/2 đề"},
-                    {"conceptKey": "dijkstra_shortest_path", "label": "Đường đi ngắn nhất Dijkstra", "weight": 0.38, "frequency": "2/2 đề"},
-                    {"conceptKey": "graph_bfs_dfs", "label": "Duyệt Đồ thị BFS / DFS & TopoSort", "weight": 0.34, "frequency": "2/2 đề"},
-                    {"conceptKey": "sorting_quicksort_mergesort", "label": "QuickSort, MergeSort & HeapSort", "weight": 0.31, "frequency": "1/2 đề"},
+                "chapterWeights": [
+                    {
+                        "chapter": "Chương 5: Cây cân bằng (AVL & B-Tree)",
+                        "weightPercent": 34,
+                        "questionTypes": ["Vẽ cây sau phép quay LR/RL", "Tính hệ số cân bằng BF"],
+                        "topConceptKeys": ["avl_rotations", "btree_indexing"],
+                    },
+                    {
+                        "chapter": "Chương 7: Đồ thị & Đường đi ngắn nhất",
+                        "weightPercent": 32,
+                        "questionTypes": ["Chạy tay bảng Dijkstra", "Chọn cạnh MST Prim/Kruskal"],
+                        "topConceptKeys": ["dijkstra_shortest_path", "graph_bfs_dfs", "mst_prim_kruskal"],
+                    },
+                    {
+                        "chapter": "Chương 3 & 6: Sắp xếp, Heap & Bảng băm",
+                        "weightPercent": 22,
+                        "questionTypes": ["So sánh độ phức tạp", "Xử lý đụng độ Linear/Quadratic Probing"],
+                        "topConceptKeys": ["sorting_quicksort_mergesort", "binary_heap", "hash_table_collisions"],
+                    },
+                    {
+                        "chapter": "Chương 1 & 4: Big-O & BST cơ bản",
+                        "weightPercent": 12,
+                        "questionTypes": ["Đánh giá Big-O", "Duyệt Inorder/Postorder BST"],
+                        "topConceptKeys": ["big_o_complexity", "bst_fundamentals"],
+                    },
                 ],
-                "bloomDistribution": {"Remember": 20, "Understand": 45, "Apply": 35},
-                "sources": ["CO2003_De_Thi_GK_HK251.pdf", "CO2003_De_Thi_CK_HK242.pdf"],
+                "bloomDistribution": {"remember": 18, "understand": 37, "apply": 32, "analyze": 13},
+                "strategicAdvice": (
+                    "Đề thi CO2003 (HK251 & HK242) tập trung tới 66% điểm vào Cây AVL (4 phép quay) và Đồ thị "
+                    "(Dijkstra, BFS/DFS). Bạn đang yếu ở AVL (34%) và Dijkstra (29%) — hãy ưu tiên ôn 2 node đỏ này trước kỳ thi Giữa kỳ."
+                ),
             },
         ),
         (
             COURSE_CALC_ID,
             1,
             {
-                "hotspots": [
-                    {"conceptKey": "improper_integrals", "label": "Tích phân suy rộng loại 1 & 2", "weight": 0.42, "frequency": "1/1 đề"},
-                    {"conceptKey": "ode_first_order", "label": "Phương trình vi phân cấp 1", "weight": 0.36, "frequency": "1/1 đề"},
-                    {"conceptKey": "derivatives_taylor", "label": "Đạo hàm, L'Hôpital & Khai triển Taylor", "weight": 0.33, "frequency": "1/1 đề"},
+                "chapterWeights": [
+                    {
+                        "chapter": "Chương 3: Tích phân suy rộng & Ứng dụng",
+                        "weightPercent": 42,
+                        "questionTypes": ["Xét hội tụ tiêu chuẩn so sánh", "Tính diện tích/thể tích"],
+                        "topConceptKeys": ["improper_integrals", "definite_integrals"],
+                    },
+                    {
+                        "chapter": "Chương 5: Phương trình vi phân cấp 1",
+                        "weightPercent": 31,
+                        "questionTypes": ["PTVP tuyến tính cấp 1", "PTVP tách biến & Bernoulli"],
+                        "topConceptKeys": ["ode_first_order"],
+                    },
+                    {
+                        "chapter": "Chương 1 & 2: Giới hạn, L'Hôpital & Taylor",
+                        "weightPercent": 27,
+                        "questionTypes": ["Khai triển Maclaurin", "Khử dạng vô định"],
+                        "topConceptKeys": ["derivatives_taylor", "limits_continuity"],
+                    },
                 ],
-                "bloomDistribution": {"Remember": 15, "Understand": 40, "Apply": 45},
-                "sources": ["MT1003_De_Thi_GK_HK251.pdf"],
+                "bloomDistribution": {"remember": 15, "understand": 35, "apply": 38, "analyze": 12},
+                "strategicAdvice": (
+                    "Đề Giải tích 1 HCMUT luôn có câu chốt điểm ở Tích phân suy rộng loại 1/2 (42%) và PTVP cấp 1 (31%). "
+                    "Ôn kỹ tiêu chuẩn so sánh giới hạn để ăn chắc 2.0 điểm câu 4."
+                ),
             },
         ),
     ]
