@@ -31,10 +31,11 @@ Xây dựng nền tảng hạ tầng **Localhost 1-lệnh (`docker compose up`)*
   - Khi tổng `estimated_usd >= 4.50`: chặn các request sinh mới tốn kém (`BUDGET_EXCEEDED`), bảo toàn \$0.50 quỹ demo.
 - **Chế độ `MOCK_AI=true`:** Trả dữ liệu giả lập chuẩn schema (kể cả streaming SSE, JSON schema, vector 768d xác định) để M1/M2/M3 chạy test và dev UI tốn **\$0**.
 
-### 2.4. Core Endpoints & Module Wiring (`backend/main.py`)
-- `GET /api/v1/health`, `GET/PUT /api/v1/profile`, `GET/POST /api/v1/courses`.
-- Mount router sạch từ M1 (`backend/modules/knowledge/router.py`) và M2 (`backend/modules/agents/router.py`, `backend/modules/learning/router.py`).
-- CORS cấu hình sẵn cho `http://localhost:3000`.
+### 2.4. Core Endpoints, Extensible Module Hooks & Basic Deploy (`backend/main.py`, `backend/Dockerfile`)
+- `POST /api/v1/auth/login`, `GET /api/v1/health`, `GET/PUT /api/v1/profile`, `GET/POST /api/v1/courses`, `GET/POST /api/v1/calendar/events`.
+- **Auto-Discovery Router Mounting (Mở rộng không conflict):** `backend/main.py` tự động nạp router từ `backend.modules.knowledge.router` (M1), `backend.modules.agents.router` & `backend.modules.learning.router` (M2) nếu module đã tồn tại — giúp M1/M2 phát triển độc lập trong thư mục riêng mà không cần sửa `backend/main.py`.
+- **Shared Protocols & Stub (`backend/core/contracts.py`, `backend/core/stubs.py`, `backend/core/dependencies.py`):** Cung cấp `KnowledgeServiceProtocol`, `StorageAdapterProtocol`, và `StubKnowledgeService` mặc định để M2 phát triển song song ngay cả khi M1 chưa xong.
+- **Basic Deployment Ready:** `ALLOWED_ORIGINS` động cho `localhost:3000` + Cloudflare Pages, `backend/Dockerfile` chuẩn Google Cloud Run (`$PORT`), và tài liệu hướng dẫn tại `deploy/CLOUD_SHELL_DEPLOY.md`.
 
 ## 3. Tiêu chí Nghiệm thu (Acceptance Criteria)
 - [ ] `docker compose up -d postgres` + `alembic upgrade head` chạy sạch trên máy mới.

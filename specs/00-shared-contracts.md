@@ -4,15 +4,19 @@
 
 ---
 
-## 1. Kiến trúc Localhost, Port & Quy ước JSON
+## 1. Kiến trúc Localhost, Deploy Cơ bản (Cloudflare + Cloud Run) & Quy ước JSON
 
-| Service | Tech Stack | Local URL | Ghi chú |
+| Service | Tech Stack | Local URL | Basic Deploy (Free Tier / \$0 Fixed Cost) |
 | :--- | :--- | :--- | :--- |
-| **Frontend** | Next.js 15 (App Router, TypeScript strict, Tailwind, React Flow, Zod) | `http://localhost:3000` | M3 sở hữu (Prototype v3.1 đã chốt UI) |
-| **Backend API** | FastAPI (Python 3.11+, Pydantic v2, SQLAlchemy 2.0 async) | `http://localhost:8000` | M0 (core) + M1 + M2 |
-| **OpenAPI Docs** | FastAPI Swagger | `http://localhost:8000/docs` | Nguồn kiểm chứng contract |
-| **Database** | PostgreSQL 16 + `pgvector` + `unaccent` (Docker Compose) | `localhost:5432` | M0 quản lý Alembic migrations |
-| **File Storage** | Local Volume (`./storage/uploads`) + Adapter GCS tùy chọn | Localhost FS / `gs://` | Zero fixed cloud cost |
+| **Frontend** | Next.js 15 (Static Export `output: "export"`, TypeScript, Tailwind, React Flow, Zod) | `http://localhost:3000` | **Cloudflare Pages** (`https://<project>.pages.dev`) |
+| **Backend API** | FastAPI (Python 3.11+, Pydantic v2, SQLAlchemy 2.0 async) | `http://localhost:8000` | **Google Cloud Run** (deploy từ Google Cloud Shell, `--timeout=300`) |
+| **OpenAPI Docs** | FastAPI Swagger | `http://localhost:8000/docs` | `https://<cloud-run-url>/docs` |
+| **Database** | PostgreSQL 16 + `pgvector` + `unaccent` | `localhost:5432` (Docker) | **Neon** hoặc **Supabase** Free Tier (`pgvector` + `unaccent`) |
+| **File Storage** | Local Volume (`./storage/uploads`) + `StorageAdapterProtocol` | Localhost FS | **Cloudflare R2** (10GB Free) hoặc **GCS** (5GB Free) |
+
+### Lưu ý Bắt buộc cho Deploy Cơ bản (CORS & SSE)
+- **CORS Động:** Backend đọc danh sách domain từ `ALLOWED_ORIGINS` (phân cách dấu phẩy, VD: `http://localhost:3000,https://canderes.pages.dev`).
+- **SSE Streaming qua Cloudflare/Cloud Run:** Endpoint `/chat/stream` luôn gắn header `Cache-Control: no-cache`, `Connection: keep-alive`, `X-Accel-Buffering: no`.
 
 ### Quy ước JSON Wire Format (BẮT BUỘC — Tránh lệch FE/BE)
 - **Mọi JSON Request/Response REST & SSE đi qua HTTP đều dùng `camelCase`** (khớp 100% `frontend/src/contracts/api.ts` và `sse.ts`).
