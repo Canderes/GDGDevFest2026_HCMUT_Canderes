@@ -11,7 +11,8 @@
 | :--- | :--- |
 | [AGENTS.md](./AGENTS.md) | **Luật gốc** — Phân vai 4 module (`M0`–`M3`), ranh giới file độc quyền, quy trình 5 bước & luật Review PR |
 | [SPECS.md](./SPECS.md) | **Bản đồ liên kết trung tâm** tới mọi Spec, Contract, Handoff, Checkpoint, Rules & Skills |
-| [specs/00-shared-contracts.md](./specs/00-shared-contracts.md) | **Single Source of Truth (v2)** — 18 bảng PostgreSQL (`pgvector`), JSON `camelCase`, REST API & Typed SSE |
+| [specs/00-shared-contracts.md](./specs/00-shared-contracts.md) | **Single Source of Truth (v2.1)** — 19 nhóm bảng (`pgvector`), Batch Upload khóa cứng, Onboarding/Journals, JSON `camelCase`, REST & SSE |
+| [specs/01-execution-plan-and-extensibility.md](./specs/01-execution-plan-and-extensibility.md) | **Kế hoạch Triển khai Song song** — Trọng tâm P0 Core Flow, Auto-Journal (`\$0` AI) & Quyền mở rộng tối ưu hiệu suất cho 4 Agents |
 | [deploy/CLOUD_SHELL_DEPLOY.md](./deploy/CLOUD_SHELL_DEPLOY.md) | **Hướng dẫn Deploy Cơ bản** — Google Cloud Shell → Cloud Run + Cloudflare Pages + Neon/Supabase Free |
 | [CHECKPOINTS.md](./CHECKPOINTS.md) | Bảng trạng thái toàn dự án, FinOps Tracker & Nhật ký lỗi liên module |
 | [docs/README.md](./docs/README.md) | Kho 12 tài liệu nghiên cứu Vertex AI API, Phạm vi sản phẩm & Kỹ thuật SOTA |
@@ -75,7 +76,9 @@ npm run dev
 ```
 Mở **`http://localhost:3000`**. Khi muốn nối thật với FastAPI, đổi `NEXT_PUBLIC_USE_MOCK=false` trong `frontend/.env.local`.
 
-### Bước 4: Deploy Cơ bản (Cloudflare Pages + Google Cloud Shell)
+### Bước 4: Deploy Cơ bản (Chỉ chạy SAU KHI kiểm tra toàn vẹn Localhost)
+> **Lưu ý quan trọng:** Toàn bộ các module M0–M3 bắt buộc phải chạy tích hợp và kiểm chứng toàn vẹn trên **Localhost (`docker compose` + FastAPI `:8000` + Next.js `:3000`)** trước, sau đó mới đẩy deploy lên **Cloudflare Pages + Google Cloud Run**.
+
 Xem hướng dẫn từng lệnh copy-paste tại **[deploy/CLOUD_SHELL_DEPLOY.md](./deploy/CLOUD_SHELL_DEPLOY.md)**.
 - **Chiến lược quản lý \$5 USD Credits / người:** Mỗi thành viên có \$5 trên GCP Project cá nhân để tự do test live khi cần; luôn giữ `MOCK_AI=true` trong unit test; riêng GCP Project Demo chung của nhóm được bảo vệ cứng ở mốc `BUDGET_HARD_CAP_USD=4.50` cho ngày chấm giải.
 
@@ -84,13 +87,13 @@ Xem hướng dẫn từng lệnh copy-paste tại **[deploy/CLOUD_SHELL_DEPLOY.m
 ## 4. Prompt Khởi động Chuẩn cho AI của Từng Thành viên (Copy & Paste)
 
 ### Dành cho Member 2 (AI phụ trách M1 — Knowledge, RAG & Exam DNA)
-> *"Bạn đóng vai kỹ sư AI phụ trách **Module M1** trong repo này. Hãy đọc `AGENTS.md`, `.agents/rules/*`, `specs/00-shared-contracts.md` (v2), `backend/core/contracts.py`, `backend/core/dependencies.py`, `backend/db/models.py` và `specs/m1-knowledge-rag/{SPEC,HANDOFF,CHECKPOINTS}.md`. M0 đã dựng sẵn 18 bảng DB, `VertexGateway`, `StorageAdapter` và auto-mount router cho `backend/modules/knowledge/router.py` (export `router = APIRouter(...)`) và `backend/modules/knowledge/service.py` (class `KnowledgeService` triển khai `KnowledgeServiceProtocol`). Hãy chạy skill `module-design-and-plan` trước khi code, chỉ sửa file trong scope M1, và chạy pass test với `MOCK_AI=true` trước khi mở PR."*
+> *"Bạn đóng vai kỹ sư AI phụ trách **Module M1** trong repo này. Hãy đọc `AGENTS.md`, `.agents/rules/*`, `specs/00-shared-contracts.md` (v2.1), `specs/01-execution-plan-and-extensibility.md`, `backend/core/contracts.py`, `backend/db/models.py` và `specs/m1-knowledge-rag/{SPEC,HANDOFF,CHECKPOINTS}.md`. M0 đã chốt Batch Upload (`files`, `10` file / `15 MiB` / `80` trang, partial reject) và cài sẵn `pymupdf` + `Pillow`. Bạn được khuyến khích tự do tối ưu thuật toán/caching/concurrency nội bộ trong `backend/modules/knowledge/` để đạt hiệu suất cao nhất, miễn giữ đúng Contract v2.1 và pass test với `MOCK_AI=true` trước khi mở PR."*
 
-### Dành cho Member 3 (AI phụ trách M2 — Agents, Lessons, Exam Studio & Learning)
-> *"Bạn đóng vai kỹ sư AI phụ trách **Module M2** trong repo này. Hãy đọc `AGENTS.md`, `.agents/rules/*`, `specs/00-shared-contracts.md` (v2), `backend/core/contracts.py`, `backend/core/dependencies.py`, `backend/core/vertex_gateway.py`, `backend/db/models.py` và `specs/m2-agents-learning/{SPEC,HANDOFF,CHECKPOINTS}.md`. M0 đã tự động mount `backend/modules/agents/router.py` và `backend/modules/learning/router.py` (mỗi file export `router = APIRouter(...)`) và có sẵn `Depends(get_knowledge_service)` (tự dùng stub khi M1 chưa merge) + `Depends(get_gateway)`. Hãy chạy skill `module-design-and-plan` trước khi code, dùng thuật toán xác định cho FSRS-6/EMA/Priority, gọi AI 100% qua `VertexGateway`, và chạy pass test với `MOCK_AI=true` trước khi mở PR."*
+### Dành cho Member 3 (AI phụ trách M2 — Agents, Workspace Lessons, Exam Studio & Planner)
+> *"Bạn đóng vai kỹ sư AI phụ trách **Module M2** trong repo này. Hãy đọc `AGENTS.md`, `.agents/rules/*`, `specs/00-shared-contracts.md` (v2.1), `specs/01-execution-plan-and-extensibility.md`, `backend/core/journal_service.py`, `backend/core/dependencies.py`, `backend/core/vertex_gateway.py` và `specs/m2-agents-learning/{SPEC,HANDOFF,CHECKPOINTS}.md`. Tập trung 100% vào **P0 Core Flow** (Workspace Lessons + Quiz 4 câu, Exam Studio + tự gọi `record_exam_completion_journal`, Planner + Mastery EMA, Agent Orb SSE đọc `background_summary` + `get_user_journal_context_summary`; tạm hoãn Tab 6 & Tab 7). Bạn được khuyến khích tự do tối ưu hiệu suất nội bộ trong phạm vi M2, chạy pass test `MOCK_AI=true` trước khi mở PR."*
 
 ### Dành cho Member 4 (AI phụ trách M3 — Frontend Canvas UI)
-> *"Bạn đóng vai kỹ sư AI phụ trách **Module M3 (`frontend/`)** trong repo này. Hãy đọc `AGENTS.md`, `.agents/rules/*`, `specs/00-shared-contracts.md` (v2) và `specs/m3-frontend-canvas/{SPEC,HANDOFF,CHECKPOINTS}.md`. Giao diện Prototype v3.1 đã chốt và đã cấu hình static export (`output: 'export'`) cho Cloudflare Pages; nhiệm vụ tiếp theo là hoàn thiện `httpStudyService` trong `frontend/src/services/api-client.ts` cho đủ endpoint Contract v2 để sẵn sàng bật `NEXT_PUBLIC_USE_MOCK=false`, chạy `npm run typecheck && npm test && npm run build` và `check_guardrails.py --module m3` trước khi mở PR."*
+> *"Bạn đóng vai kỹ sư AI phụ trách **Module M3 (`frontend/`)** trong repo này. Hãy đọc `AGENTS.md`, `.agents/rules/*`, `specs/00-shared-contracts.md` (v2.1), `specs/01-execution-plan-and-extensibility.md` và `specs/m3-frontend-canvas/{SPEC,HANDOFF,CHECKPOINTS}.md`. PR #1 và giao diện lõi v2.1 (6 màn hình chính, Đăng ký/Onboarding, Lịch CRUD+Google Sync, Auto Exam/Learning Journal, bỏ style tags) đã merge lên `main`. Hãy tập trung nối Live API (`NEXT_PUBLIC_USE_MOCK=false`) khi M1/M2 merge, tối ưu UX & hiệu suất trên Localhost, chạy `npm run typecheck && npm run lint && npm test && npm run build` trước khi mở PR."*
 
 ---
 

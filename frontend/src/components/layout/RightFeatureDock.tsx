@@ -6,9 +6,7 @@ import {
   CalendarDays,
   ClipboardCheck,
   Database,
-  Flame,
   LayoutGrid,
-  MessageCircleQuestion,
   Settings,
 } from "lucide-react";
 import { useWorkspace, WorkspaceTab } from "@/store/workspace-store";
@@ -19,15 +17,18 @@ interface DockItem {
   icon: React.ComponentType<{ className?: string }>;
 }
 
+/**
+ * Core Flow Focused Dock (v2.1):
+ * Concentrates 100% on the 6 Core Screens.
+ * Peripheral tabs (Active Recall/Badges & Standalone QnA) are deferred to P2.
+ */
 const DOCK_ITEMS: DockItem[] = [
-  { id: "dashboard", label: "1. Tổng quan & Lịch lớn", icon: LayoutGrid },
+  { id: "dashboard", label: "1. Tổng quan & Lịch chủ động", icon: LayoutGrid },
   { id: "plans", label: "2. Lịch & Kế hoạch (Từng môn)", icon: CalendarDays },
   { id: "workspace", label: "3. Workspace Học tập", icon: BookOpenCheck },
-  { id: "exam-studio", label: "4. Set Đề Thi AI (GK / CK)", icon: ClipboardCheck },
+  { id: "exam-studio", label: "4. Set Đề Thi AI & Exam Journal", icon: ClipboardCheck },
   { id: "database", label: "5. Database & Bản đồ Tri thức", icon: Database },
-  { id: "daily-review", label: "6. Ôn tập Chủ động & Huy hiệu", icon: Flame },
-  { id: "qna", label: "7. QnA Trợ lý Đa phương thức", icon: MessageCircleQuestion },
-  { id: "config", label: "8. Hồ sơ & Cài đặt", icon: Settings },
+  { id: "config", label: "6. Hồ sơ, Context & Nhật ký", icon: Settings },
 ];
 
 export function RightFeatureDock() {

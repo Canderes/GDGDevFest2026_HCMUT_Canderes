@@ -2,7 +2,13 @@
 
 - **Owner:** Member 4 + AI
 - **Exclusive Write Scope:** `frontend/`, `specs/m3-frontend-canvas/`
-- **Dependencies:** `specs/00-shared-contracts.md` (REST API + Typed SSE Contract). Có thể phát triển song song 100% bằng Mock Mode trước khi M1/M2 hoàn thiện.
+- **Dependencies:** `specs/00-shared-contracts.md` (**v2.1** — REST API + Typed SSE Contract).
+- **Master Plan & Extensibility:** [specs/01-execution-plan-and-extensibility.md](../01-execution-plan-and-extensibility.md)
+
+> **Trọng tâm v2.1 & Quyền Mở rộng Hiệu suất:**
+> - **6 Màn hình Luồng chính (`RightFeatureDock`):** (1) Tổng quan & Lịch chủ động (DB cục bộ + đồng bộ Google Calendar), (2) Lịch & Kế hoạch từng môn, (3) Workspace Học tập + Pop-up Quiz 4 câu, (4) Set Đề Thi AI + **Auto Exam Journal**, (5) Database & Bản đồ Tri thức (Folder batch upload partial reject + Graph/Exam DNA), (6) Hồ sơ, Context chung (không dùng style tags) & **Nhật ký Học tập Tự động**.
+> - **Tạm ẩn 2 tính năng P2 ngoài lề** khỏi Dock chính (Tab Active Recall/Badges & Tab QnA độc lập).
+> - **Mở rộng hiệu suất:** M3 Agent được tự do tối ưu state caching, optimistic UI, biểu đồ tiến độ Exam Journal, trải nghiệm kéo-thả/sửa sự kiện lịch và giảm bundle size cho Cloudflare Pages.
 
 ---
 
@@ -42,12 +48,12 @@ Xây dựng giao diện học tập hiện đại, trực quan, tốc độ cao 
   2. Nếu lỗi, tự gọi `POST /api/v1/mermaid/repair` **tối đa 1 lần**.
   3. Nếu vẫn lỗi, render **Fallback Structured Card** (tuyệt đối không để lỗi đỏ của Mermaid hiện ra UI).
 
-### 2.5. Socratic Snap & Verify, Mock Exam, FSRS Flashcards, Config & Calendar
-- **Socratic Snap Modal/Tab:** Upload hoặc paste ảnh chụp vở viết tay (tự nén ảnh client-side <= `1024px` JPEG trước khi gửi) hoặc dán code → hiển thị bước sai đầu tiên + nút mở khóa dần **Gợi ý 1 (Socratic) → Gợi ý 2 (Chi tiết) → Lời giải đầy đủ**.
-- **FSRS Flashcard Deck:** Hiệu ứng lật thẻ mượt, 4 nút đánh giá chuẩn FSRS-6 (**Quên / Khó / Tốt / Dễ**) kèm hiển thị ngày ôn tiếp theo.
-- **Mock Exam Runner:** Chọn chế độ (*Theo Exam DNA* / *Theo Node đỏ* / *Tổng hợp*), đồng hồ bấm giờ, nộp bài xem điểm + cập nhật ngay màu Heatmap trên `graphView`.
-- **Calendar & Study Plan:** Lịch học theo tuần/tháng, thanh tiến độ (`progress`), nút *"Tự động lập lịch ôn thi"* và checkbox đánh dấu hoàn thành từng buổi.
-- **Config (`major` & Learning Profile):** Trang cài đặt chuyên ngành, năm học, mục tiêu GPA, phong cách học (`visual_examples` / `formal_theory` / `practice_first`).
+### 2.5. Đăng ký Ban đầu, Lịch Chủ động, Exam Journal Tự động & Hồ sơ Không Tag (v2.1)
+- **Đăng ký Ban đầu (`AuthLandingView.tsx`):** Form đăng ký tạo tài khoản + ngữ cảnh chung (`major`, `academicYear`, `targetGpa`, `backgroundSummary`) — tự động tạo mục nhật ký khởi đầu (không bắt người dùng viết nhật ký tay).
+- **Lịch Chủ động (`SecondBrainDashboard.tsx`):** Tạo/Sửa/Xóa sự kiện trực tiếp trên DB cục bộ độc lập + nút đồng bộ tùy chọn Google Calendar.
+- **Exam Studio & Auto Exam Journal (`ExamStudioView.tsx`):** Pop-up thông tin đề trước khi thi, Sticky Question Navigator bên phải khi làm bài, và **tự động ghi nhận kết quả/lỗi sai/mức tăng điểm (`scoreDelta`) vào Exam Journal** ngay khi nộp bài.
+- **Hồ sơ & Nhật ký Tự động (`ProfileConfigView.tsx`):** Loại bỏ style tags cứng; hiển thị Context chung + dòng thời gian **Nhật ký Học tập Tự động** (Onboarding, Workspace, Plans, Exam Studio).
+- *(P2 Deferred — không ưu tiên đầu tư thêm trong đợt lõi)*: Socratic Snap / QnA độc lập & FSRS Flashcards / Huy hiệu.
 
 ## 3. Tiêu chí Nghiệm thu (Acceptance Criteria)
 - [ ] `npm run typecheck` (TypeScript strict) và `npm run build` pass 0 lỗi.

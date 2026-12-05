@@ -30,7 +30,13 @@ import {
   X,
 } from "lucide-react";
 import { DocType, SearchChunk } from "@/contracts/api";
-import { studyApi } from "@/services/api-client";
+import {
+  MAX_BATCH_UPLOAD_FILES,
+  MAX_UPLOAD_FILE_BYTES,
+  UploadFileInput,
+  formatApiErrorMessage,
+  studyApi,
+} from "@/services/api-client";
 import { useWorkspace } from "@/store/workspace-store";
 import { ConceptFlowNode, ConceptNodeCard } from "./ConceptNodeCard";
 
@@ -156,15 +162,27 @@ function DatabaseGraphInner() {
     return graph.nodes.filter((n) => parentIds.includes(n.id));
   }, [graph, selectedConcept]);
 
-  const ingestFileBatch = async (files: Array<{ name: string; size: number }>) => {
+  const ingestFileBatch = async (files: UploadFileInput[]) => {
     if (files.length === 0) return;
+    if (files.length > MAX_BATCH_UPLOAD_FILES) {
+      showToast(`Chỉ tải tối đa ${MAX_BATCH_UPLOAD_FILES} tệp mỗi lượt; đang xử lý ${MAX_BATCH_UPLOAD_FILES} tệp đầu tiên.`);
+    }
+    const validFiles = files.slice(0, MAX_BATCH_UPLOAD_FILES).filter((f) => {
+      if (f.size > MAX_UPLOAD_FILE_BYTES) {
+        showToast(`Bỏ qua "${f.name}" vì vượt quá giới hạn 15MB/tệp.`);
+        return false;
+      }
+      return true;
+    });
+    if (validFiles.length === 0) return;
+
     setUploading(true);
     const classified: Array<{ name: string; detected: DocType }> = [];
     try {
-      for (const f of files.slice(0, 8)) {
+      for (const f of validFiles) {
         const detected = autoDetectDocType(f.name);
         classified.push({ name: f.name, detected });
-        await uploadCourseDocument({ name: f.name, size: f.size }, detected);
+        await uploadCourseDocument(f, detected);
       }
       setBatchSummary(classified);
       const examCnt = classified.filter((c) => c.detected === "exam").length;
@@ -173,6 +191,8 @@ function DatabaseGraphInner() {
       showToast(
         `Tự nhận diện xong ${classified.length} tệp: ${slideCnt} Bài giảng • ${examCnt} Đề thi • ${currCnt} Đề cương → Đã cập nhật Graph!`
       );
+    } catch (err) {
+      showToast(formatApiErrorMessage(err));
     } finally {
       setUploading(false);
     }
@@ -181,9 +201,7 @@ function DatabaseGraphInner() {
   const handleFilesSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const fileList = e.target.files;
     if (!fileList || fileList.length === 0) return;
-    const valid = Array.from(fileList)
-      .filter((f) => !f.name.startsWith("."))
-      .map((f) => ({ name: f.name, size: f.size }));
+    const valid = Array.from(fileList).filter((f) => !f.name.startsWith("."));
     await ingestFileBatch(valid);
     e.target.value = "";
   };
@@ -202,6 +220,8 @@ function DatabaseGraphInner() {
     try {
       const res = await studyApi.hybridSearch(activeCourseId, searchQuery, 6);
       setSearchResults(res);
+    } catch (err) {
+      showToast(formatApiErrorMessage(err));
     } finally {
       setSearching(false);
     }

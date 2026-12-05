@@ -22,7 +22,7 @@ import {
   X,
   XCircle,
 } from "lucide-react";
-import { studyApi } from "@/services/api-client";
+import { formatApiErrorMessage, studyApi } from "@/services/api-client";
 import { TASK_LESSONS } from "@/services/workspace-lessons";
 import { useWorkspace } from "@/store/workspace-store";
 import { SelfHealingMermaid } from "@/components/modules/chat/SelfHealingMermaid";
@@ -142,8 +142,18 @@ export function StudyWorkspaceView() {
             setChatMsgs((prev) =>
               prev.map((m) => (m.id === aId ? { ...m, text: m.text + ev.delta } : m))
             );
+          } else if (ev.type === "error") {
+            setChatMsgs((prev) =>
+              prev.map((m) => (m.id === aId ? { ...m, text: m.text || ev.message } : m))
+            );
           }
-        }
+        },
+        { channel: "lesson" }
+      );
+    } catch (err) {
+      const friendly = formatApiErrorMessage(err);
+      setChatMsgs((prev) =>
+        prev.map((m) => (m.id === aId && !m.text ? { ...m, text: friendly } : m))
       );
     } finally {
       setChatStreaming(false);

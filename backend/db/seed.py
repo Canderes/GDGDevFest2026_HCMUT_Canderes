@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.auth import DEMO_USER_DISPLAY_NAME, DEMO_USER_EMAIL, DEMO_USER_ID, hash_password
-from db.models import CalendarEvent, ConceptEdge, ConceptNode, Course, User, UserProfile
+from db.models import CalendarEvent, ConceptEdge, ConceptNode, Course, LearningJournal, User, UserProfile
 from db.session import get_session_factory
 
 COURSE_DSA_ID = UUID("10000000-0000-4000-8000-000000000001")
@@ -39,9 +39,18 @@ async def seed_demo_data(session: AsyncSession) -> None:
                 user_id=DEMO_USER_ID,
                 major="Khoa học Máy tính (HCMUT)",
                 academic_year=2,
-                learning_style="visual_examples",
+                learning_style=None,
                 target_gpa=Decimal("3.65"),
-                semantic_context_json={"strengths": ["Lập trình C++"], "goals": ["Đạt A môn CO2003"]},
+                onboarding_completed=True,
+                background_summary=(
+                    "Sinh viên năm 2 KHMT HCMUT, tập trung kéo điểm môn CO2003 (Cấu trúc Dữ liệu) "
+                    "và giữ tiến độ ôn đều mỗi tối 21h–23h."
+                ),
+                google_calendar_connected=False,
+                semantic_context_json={
+                    "preferredLanguage": "vi",
+                    "studyNotes": "Thích học qua ví dụ thực tế và rút kinh nghiệm sau từng lần giải đề.",
+                },
             )
         )
 
@@ -133,6 +142,46 @@ async def seed_demo_data(session: AsyncSession) -> None:
                 edge_type="PREREQUISITE",
                 weight=1.0,
             )
+        )
+
+    existing_journals = (
+        await session.execute(select(LearningJournal).where(LearningJournal.user_id == DEMO_USER_ID))
+    ).scalars().first()
+    if existing_journals is None:
+        session.add_all(
+            [
+                LearningJournal(
+                    user_id=DEMO_USER_ID,
+                    course_id=None,
+                    entry_type="onboarding_baseline",
+                    title="Mục tiêu học kỳ HK261",
+                    content_md=(
+                        "Mục tiêu chính là nắm chắc Cây cân bằng & Đồ thị môn CO2003 để đạt >= 8.5 giữa kỳ, "
+                        "đồng thời duy trì lịch tự học ổn định không dồn bài sát ngày thi."
+                    ),
+                    confidence_level=3,
+                ),
+                LearningJournal(
+                    user_id=DEMO_USER_ID,
+                    course_id=COURSE_DSA_ID,
+                    entry_type="exam_reflection",
+                    title="Nhật ký giải đề thử GK CO2003 — Lần 1",
+                    content_md="Đúng tốt phần BST nhưng còn nhầm thứ tự phép quay kép LR/RL trên cây AVL.",
+                    score_snapshot=6.5,
+                    confidence_level=3,
+                    mistake_tags_json=["AVL_LR_RL", "time_management"],
+                ),
+                LearningJournal(
+                    user_id=DEMO_USER_ID,
+                    course_id=COURSE_DSA_ID,
+                    entry_type="exam_reflection",
+                    title="Nhật ký giải đề thử GK CO2003 — Lần 2",
+                    content_md="Đã vẽ nháp hệ số cân bằng trước khi xoay nên không còn nhầm LR/RL, tăng tốc độ giải.",
+                    score_snapshot=8.2,
+                    confidence_level=4,
+                    mistake_tags_json=["edge_case_delete"],
+                ),
+            ]
         )
 
     await session.commit()

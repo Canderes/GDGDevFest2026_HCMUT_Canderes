@@ -29,6 +29,7 @@ MODULE_SCOPES = {
         "deploy/",
         ".env.example",
         "specs/00-shared-contracts.md",
+        "specs/01-execution-plan-and-extensibility.md",
         "specs/m0-core-infra/",
         "backend/__init__.py",
         "backend/Dockerfile",

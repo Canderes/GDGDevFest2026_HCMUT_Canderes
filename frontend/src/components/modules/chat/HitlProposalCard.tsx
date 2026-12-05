@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { CalendarPlus, Check, Layers, Sparkles, X } from "lucide-react";
-import { studyApi } from "@/services/api-client";
+import { formatApiErrorMessage, studyApi } from "@/services/api-client";
 import { useWorkspace } from "@/store/workspace-store";
 
 export interface ProposalActionData {
@@ -11,7 +11,7 @@ export interface ProposalActionData {
 }
 
 export function HitlProposalCard({ data }: { data: ProposalActionData }) {
-  const { addScheduleItemsFromProposal, addFlashcardsFromProposal, setActiveTab } = useWorkspace();
+  const { addScheduleItemsFromProposal, addFlashcardsFromProposal, setActiveTab, showToast } = useWorkspace();
   const [state, setState] = useState<"PENDING" | "SAVING" | "CONFIRMED" | "REJECTED">("PENDING");
 
   const proposalId = String(data.payload.proposalId ?? `prop-${Date.now()}`);
@@ -19,40 +19,49 @@ export function HitlProposalCard({ data }: { data: ProposalActionData }) {
   const handleConfirm = async () => {
     if (state !== "PENDING") return;
     setState("SAVING");
-    const res = await studyApi.confirmProposal(proposalId);
-    if (res.ok && !res.alreadyCommitted) {
-      if (data.action === "PROPOSE_SCHEDULE") {
-        const sessions =
-          (data.payload.sessions as Array<{
-            title: string;
-            scheduledDate: string;
-            durationMinutes: number;
-            conceptNodeIds: string[];
-            conceptLabels: string[];
-            priorityScore: number;
-          }>) ?? [];
-        const courseId = String(data.payload.courseId ?? "co2003");
-        addScheduleItemsFromProposal(
-          proposalId,
-          sessions.map((s) => ({ ...s, courseId }))
-        );
-      } else if (data.action === "PROPOSE_FLASHCARDS") {
-        const cards = (data.payload.cards as Array<{ front: string; back: string; citation?: string }>) ?? [];
-        addFlashcardsFromProposal(
-          String(data.payload.courseId ?? "co2003"),
-          (data.payload.conceptNodeId as string) ?? null,
-          String(data.payload.conceptLabel ?? "Chủ đề ôn tập"),
-          cards
-        );
+    try {
+      const res = await studyApi.confirmProposal(proposalId);
+      if (res.ok && !res.alreadyCommitted) {
+        if (data.action === "PROPOSE_SCHEDULE") {
+          const sessions =
+            (data.payload.sessions as Array<{
+              title: string;
+              scheduledDate: string;
+              durationMinutes: number;
+              conceptNodeIds: string[];
+              conceptLabels: string[];
+              priorityScore: number;
+            }>) ?? [];
+          const courseId = String(data.payload.courseId ?? "co2003");
+          addScheduleItemsFromProposal(
+            proposalId,
+            sessions.map((s) => ({ ...s, courseId }))
+          );
+        } else if (data.action === "PROPOSE_FLASHCARDS") {
+          const cards = (data.payload.cards as Array<{ front: string; back: string; citation?: string }>) ?? [];
+          addFlashcardsFromProposal(
+            String(data.payload.courseId ?? "co2003"),
+            (data.payload.conceptNodeId as string) ?? null,
+            String(data.payload.conceptLabel ?? "Chủ đề ôn tập"),
+            cards
+          );
+        }
       }
+      setState("CONFIRMED");
+    } catch (err) {
+      setState("PENDING");
+      showToast(formatApiErrorMessage(err));
     }
-    setState("CONFIRMED");
   };
 
   const handleReject = async () => {
     if (state !== "PENDING") return;
-    await studyApi.rejectProposal(proposalId);
-    setState("REJECTED");
+    try {
+      await studyApi.rejectProposal(proposalId);
+      setState("REJECTED");
+    } catch (err) {
+      showToast(formatApiErrorMessage(err));
+    }
   };
 
   const isSchedule = data.action === "PROPOSE_SCHEDULE";

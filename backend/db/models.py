@@ -62,8 +62,12 @@ class UserProfile(Base):
     )
     major: Mapped[str] = mapped_column(Text, nullable=False, default="Khoa học Máy tính (HCMUT)")
     academic_year: Mapped[int] = mapped_column(Integer, nullable=False, default=2)
-    learning_style: Mapped[str] = mapped_column(Text, nullable=False, default="visual_examples")
+    # Deprecated optional field kept for backward compatibility (no mandatory style tags in v2.1)
+    learning_style: Mapped[str | None] = mapped_column(Text, nullable=True, default=None)
     target_gpa: Mapped[Decimal] = mapped_column(Numeric(3, 2), nullable=False, default=Decimal("3.60"))
+    onboarding_completed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    background_summary: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    google_calendar_connected: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     semantic_context_json: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
@@ -87,7 +91,12 @@ class Course(Base):
 class CalendarEvent(Base):
     __tablename__ = "calendar_events"
     __table_args__ = (
-        CheckConstraint("event_type IN ('exam','deadline','lab','study')", name="ck_calendar_events_type"),
+        CheckConstraint("event_type IN ('exam','deadline','lab','study','personal')", name="ck_calendar_events_type"),
+        CheckConstraint("source IN ('local','google_calendar')", name="ck_calendar_events_source"),
+        CheckConstraint(
+            "sync_status IN ('local_only','synced','pending_sync','sync_error')",
+            name="ck_calendar_events_sync_status",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -99,9 +108,53 @@ class CalendarEvent(Base):
     )
     event_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
     event_time: Mapped[str] = mapped_column(Text, nullable=False, default="08:00")
+    end_time: Mapped[str | None] = mapped_column(Text, nullable=True)
     title: Mapped[str] = mapped_column(Text, nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="")
     event_type: Mapped[str] = mapped_column(Text, nullable=False, default="study")
+    source: Mapped[str] = mapped_column(Text, nullable=False, default="local")
+    external_event_id: Mapped[str | None] = mapped_column(Text, nullable=True, index=True)
+    sync_status: Mapped[str] = mapped_column(Text, nullable=False, default="local_only")
+    last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class LearningJournal(Base):
+    """Unified progress & reflection journal (Exam Studio progress + Onboarding/User Context)."""
+
+    __tablename__ = "learning_journals"
+    __table_args__ = (
+        CheckConstraint(
+            "entry_type IN ('exam_reflection','study_reflection','onboarding_baseline','milestone')",
+            name="ck_learning_journals_entry_type",
+        ),
+        CheckConstraint(
+            "confidence_level IS NULL OR (confidence_level >= 1 AND confidence_level <= 5)",
+            name="ck_learning_journals_confidence",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    course_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("courses.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    mock_exam_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("mock_exams.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    entry_type: Mapped[str] = mapped_column(Text, nullable=False, default="study_reflection")
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    content_md: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    score_snapshot: Mapped[float | None] = mapped_column(Float, nullable=True)
+    confidence_level: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    mistake_tags_json: Mapped[list[str]] = mapped_column(JSONType, nullable=False, default=list)
+    ai_insight: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
+    )
 
 
 # ==============================================================================

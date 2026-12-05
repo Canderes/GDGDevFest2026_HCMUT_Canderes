@@ -5,6 +5,7 @@ import {
   ExamDnaReport,
   Flashcard,
   HealthResponse,
+  JournalEntry,
   MockExam,
   ScheduleItem,
   SearchChunk,
@@ -26,15 +27,76 @@ export const INITIAL_PROFILE: UserProfile = {
   email: "khoa.nguyen@hcmut.edu.vn",
   major: "Khoa học Máy tính (CSE)",
   academicYear: 2,
-  learningStyle: "visual_examples",
+  learningStyle: null,
   targetGpa: 3.6,
+  onboardingCompleted: true,
+  backgroundSummary:
+    "Sinh viên năm 2 Khoa học Máy tính (HCMUT), tập trung củng cố Cây cân bằng & Bảng băm môn CO2003 và giữ tiến độ học đều mỗi tối 20h30–23h.",
+  googleCalendarConnected: false,
   semanticContext: {
     preferredLanguage: "Tiếng Việt + giữ thuật ngữ chuyên ngành tiếng Anh",
-    knownStrengths: ["Độ phức tạp Big-O", "Danh sách liên kết", "Đệ quy cơ bản"],
-    recurringWeaknesses: ["Cân bằng cây AVL (RL/LR rotation)", "Xử lý xung đột Hash Table", "Tích phân suy rộng loại 2"],
-    studyNotes: "Thích học qua sơ đồ trực quan và ví dụ code C++/Python ngắn trước khi đọc chứng minh hình thức.",
+    studyNotes: "Ưu tiên học đi thẳng vào bản chất, giải đề có ghi chú rút kinh nghiệm để không lặp lại lỗi cũ.",
   },
 };
+
+export const INITIAL_JOURNALS: JournalEntry[] = [
+  {
+    id: "jr-onboarding-1",
+    courseId: null,
+    mockExamId: null,
+    entryType: "onboarding_baseline",
+    title: "Mục tiêu & Định hướng học kỳ HK261",
+    contentMd:
+      "Muốn nắm chắc Cấu trúc Dữ liệu (CO2003) để đạt >= 8.5 giữa kỳ và giữ nhịp tự học đều, không để dồn bài sát ngày thi.",
+    scoreSnapshot: null,
+    confidenceLevel: 3,
+    mistakeTags: [],
+    aiInsight: null,
+    createdAt: "2026-12-01T20:00:00Z",
+  },
+  {
+    id: "jr-exam-co-1",
+    courseId: "co2003",
+    mockExamId: "set-co-mid-1",
+    entryType: "exam_reflection",
+    title: "Nhật ký giải đề GK CO2003 — Lần 1",
+    contentMd:
+      "Làm chắc các câu định nghĩa BST và độ phức tạp Big-O, nhưng còn nhầm thứ tự phép quay kép LR/RL trên cây AVL khi áp lực thời gian.",
+    scoreSnapshot: 6.5,
+    confidenceLevel: 3,
+    mistakeTags: ["AVL quay kép LR/RL", "Quản lý thời gian"],
+    aiInsight: null,
+    createdAt: "2026-12-03T21:15:00Z",
+  },
+  {
+    id: "jr-exam-co-2",
+    courseId: "co2003",
+    mockExamId: "set-co-mid-2",
+    entryType: "exam_reflection",
+    title: "Nhật ký giải đề GK CO2003 — Lần 2",
+    contentMd:
+      "Sau khi tập thói quen ghi hệ số cân bằng BF bên cạnh từng nút trước khi quay, không còn nhầm LR/RL nữa. Cần xem thêm xử lý xung đột Double Hashing.",
+    scoreSnapshot: 8.2,
+    confidenceLevel: 4,
+    mistakeTags: ["Hash Table Double Hashing"],
+    aiInsight: null,
+    createdAt: "2026-12-04T21:40:00Z",
+  },
+  {
+    id: "jr-exam-mt-1",
+    courseId: "mt1003",
+    mockExamId: "set-mt-fin-1",
+    entryType: "exam_reflection",
+    title: "Nhật ký giải đề Giải tích 1 — Lần 1",
+    contentMd:
+      "Ổn phần đạo hàm và khai triển Taylor; cần luyện thêm điều kiện hội tụ tích phân suy rộng loại 2.",
+    scoreSnapshot: 8.0,
+    confidenceLevel: 4,
+    mistakeTags: ["Tích phân suy rộng loại 2"],
+    aiInsight: null,
+    createdAt: "2026-12-04T15:20:00Z",
+  },
+];
 
 export const INITIAL_COURSES: Course[] = [
   {

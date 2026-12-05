@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
+  BookMarked,
   CheckCircle2,
   ClipboardCheck,
   Clock,
@@ -14,10 +15,12 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
+  TrendingUp,
   X,
   XCircle,
 } from "lucide-react";
 import { MockQuestion } from "@/contracts/api";
+import { formatApiErrorMessage, isMockMode, studyApi } from "@/services/api-client";
 import { INITIAL_MOCK_EXAMS } from "@/services/mock-data";
 import { useWorkspace } from "@/store/workspace-store";
 import { CourseSelectorDropdown } from "@/components/common/CourseSelectorDropdown";
@@ -120,7 +123,38 @@ const INITIAL_EXAM_SETS: ExamSetItem[] = [
  * - Khi chọn đề thi -> hiển thị Pop-up thông tin tổng quan đề thi trước khi bấm Bắt đầu làm bài.
  */
 export function ExamStudioView() {
-  const { courses, activeCourseId, setActiveCourseId, documents, updateNodeMastery, showToast } = useWorkspace();
+  const {
+    courses,
+    activeCourseId,
+    setActiveCourseId,
+    documents,
+    journals,
+    addJournalEntry,
+    updateNodeMastery,
+    showToast,
+  } = useWorkspace();
+
+  // Auto-recorded Exam Journal status for the active exam attempt
+  const [autoJournalSummary, setAutoJournalSummary] = useState<string | null>(null);
+
+  const courseExamJournals = useMemo(
+    () =>
+      journals
+        .filter((j) => j.entryType === "exam_reflection" && j.courseId === activeCourseId)
+        .slice()
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+    [journals, activeCourseId]
+  );
+
+  const examProgressStats = useMemo(() => {
+    const scored = courseExamJournals
+      .map((j) => j.scoreSnapshot)
+      .filter((v): v is number => typeof v === "number");
+    const latest = scored.length ? scored[scored.length - 1] : null;
+    const prev = scored.length >= 2 ? scored[scored.length - 2] : null;
+    const delta = latest !== null && prev !== null ? Number((latest - prev).toFixed(2)) : null;
+    return { total: courseExamJournals.length, latest, prev, delta };
+  }, [courseExamJournals]);
 
   const [examSets, setExamSets] = useState<ExamSetItem[]>(INITIAL_EXAM_SETS);
   const [periodTab, setPeriodTab] = useState<ExamPeriod>("midterm");
@@ -164,35 +198,45 @@ export function ExamStudioView() {
   const sampleDoc = documents.find((d) => d.docType === "exam");
   const filteredSets = examSets.filter((s) => s.courseId === activeCourseId && s.period === periodTab);
 
-  const handleGenerateExam = () => {
+  const handleGenerateExam = async () => {
     setGenerating(true);
-    setTimeout(() => {
-      const baseQuestions = (INITIAL_MOCK_EXAMS[activeCourseId] ?? INITIAL_MOCK_EXAMS.co2003).questions;
+    try {
+      const generated = await studyApi.generateMockExam(activeCourseId, {
+        period: genPeriod,
+        difficulty: genDifficulty,
+        questionCount: genQuestionCount,
+        followSampleExam,
+      });
       const periodLabel = genPeriod === "midterm" ? "Giữa kỳ" : "Cuối kỳ";
       const diffLabel = DIFFICULTY_META[genDifficulty].label;
       const nextNum =
         examSets.filter((s) => s.courseId === activeCourseId && s.period === genPeriod).length + 1;
 
       const created: ExamSetItem = {
-        id: `set-ai-${Date.now()}`,
+        id: generated.id,
         courseId: activeCourseId,
-        period: genPeriod,
-        title: `Đề ${periodLabel} #0${nextNum} (AI) — ${diffLabel} • ${genQuestionCount} câu`,
-        difficulty: genDifficulty,
-        questionCount: genQuestionCount,
-        durationMinutes: Math.max(10, Math.round(genQuestionCount * 1.5)),
-        basedOnSample: followSampleExam,
-        sampleSource: sampleDoc?.filename ?? "Đề cương & Slide môn học",
-        lastScore: null,
-        questions: baseQuestions,
+        period: generated.period ?? genPeriod,
+        title: isMockMode
+          ? `Đề ${periodLabel} #0${nextNum} (AI) — ${diffLabel} • ${genQuestionCount} câu`
+          : generated.title,
+        difficulty: generated.difficulty ?? genDifficulty,
+        questionCount: generated.questionCount ?? genQuestionCount,
+        durationMinutes: generated.durationMinutes,
+        basedOnSample: generated.basedOnSample ?? followSampleExam,
+        sampleSource: generated.sampleSource ?? sampleDoc?.filename ?? "Đề cương & Slide môn học",
+        lastScore: generated.score,
+        questions: generated.questions,
       };
 
       setExamSets((prev) => [created, ...prev]);
       setPeriodTab(genPeriod);
-      setGenerating(false);
       setPreviewExam(created); // Immediately show Pre-Exam Info Pop-up!
       showToast(`AI đã sinh "${created.title}"!`);
-    }, 550);
+    } catch (err) {
+      showToast(formatApiErrorMessage(err));
+    } finally {
+      setGenerating(false);
+    }
   };
 
   const startExamConfirmed = (item: ExamSetItem) => {
@@ -201,6 +245,7 @@ export function ExamStudioView() {
     setAnswers({});
     setFlaggedIds(new Set());
     setSubmitted(false);
+    setAutoJournalSummary(null);
     setSecondsLeft(item.durationMinutes * 60);
   };
 
@@ -218,12 +263,24 @@ export function ExamStudioView() {
     el?.scrollIntoView({ behavior: "smooth", block: "center" });
   };
 
-  const handleSubmitExam = () => {
+  const handleSubmitExam = async () => {
     if (!runningExam) return;
     setSubmitted(true);
     const total = runningExam.questions.length;
     const right = runningExam.questions.filter((q) => answers[q.id] === q.correctIndex).length;
-    const pct = Math.round((right / Math.max(1, total)) * 100);
+    let pct = Math.round((right / Math.max(1, total)) * 100);
+
+    try {
+      const res = await studyApi.submitMockExam(runningExam.id, {
+        answers,
+        flaggedIds: Array.from(flaggedIds),
+      });
+      if (!isMockMode && typeof res.score === "number") {
+        pct = Math.round(res.score);
+      }
+    } catch (err) {
+      showToast(formatApiErrorMessage(err));
+    }
 
     for (const q of runningExam.questions) {
       updateNodeMastery(q.conceptNodeId, answers[q.id] === q.correctIndex ? 1.0 : 0.2, 0.35);
@@ -232,7 +289,47 @@ export function ExamStudioView() {
     setExamSets((prev) =>
       prev.map((e) => (e.id === runningExam.id ? { ...e, lastScore: pct } : e))
     );
-    showToast(`Hoàn thành bài thi (${pct}%) • Đã cập nhật điểm Heatmap lên Bản đồ Tri thức!`);
+
+    // Automatically record Exam Progress Journal (NO manual typing required!)
+    const score10 = Number(((pct / 100) * 10).toFixed(1));
+    const weakTopics = Array.from(
+      new Set(
+        runningExam.questions
+          .filter((q) => answers[q.id] !== q.correctIndex)
+          .map((q) => q.conceptLabel)
+      )
+    );
+    const prevScore = examProgressStats.latest;
+    const delta = prevScore !== null ? Number((score10 - prevScore).toFixed(1)) : null;
+    const trendText =
+      delta === null
+        ? `Đạt ${score10}/10 (${right}/${total} câu đúng).`
+        : delta > 0
+          ? `Tiến bộ +${delta} điểm so với lần trước (đạt ${score10}/10, đúng ${right}/${total} câu).`
+          : delta < 0
+            ? `Giảm ${Math.abs(delta)} điểm so với lần trước (đạt ${score10}/10, đúng ${right}/${total} câu).`
+            : `Giữ vững mức ${score10}/10 (${right}/${total} câu đúng).`;
+    const focusText =
+      weakTopics.length > 0
+        ? `Chủ đề cần củng cố: ${weakTopics.join(", ")}.`
+        : "Không phát hiện chủ đề sai nổi bật trong đề này.";
+    const summaryLine = `${trendText} ${focusText}`;
+
+    const inferredConfidence =
+      score10 >= 9 ? 5 : score10 >= 7.5 ? 4 : score10 >= 6 ? 3 : score10 >= 4 ? 2 : 1;
+
+    await addJournalEntry({
+      courseId: runningExam.courseId,
+      mockExamId: runningExam.id,
+      entryType: "exam_reflection",
+      title: `Kết quả giải đề: ${runningExam.title.slice(0, 65)}`,
+      contentMd: summaryLine,
+      scoreSnapshot: score10,
+      confidenceLevel: inferredConfidence,
+      mistakeTags: weakTopics,
+    });
+    setAutoJournalSummary(summaryLine);
+    showToast(`Hoàn thành bài thi (${pct}%) • Đã tự động cập nhật Heatmap & Exam Journal!`);
   };
 
   // --- VIEW 2: ACTIVE EXAM RUNNER (Left: Questions | Right: Sticky Question Navigator) ---
@@ -451,12 +548,30 @@ export function ExamStudioView() {
                   Nộp bài ngay ({answered}/{total} câu)
                 </button>
               ) : (
-                <button
-                  onClick={() => setRunningExamId(null)}
-                  className="w-full rounded-2xl border border-white/15 bg-white/10 py-3 text-xs font-bold text-stone-100 hover:bg-white/15"
-                >
-                  Quay lại danh sách Đề thi
-                </button>
+                <div className="space-y-3">
+                  {/* Automatic Exam Journal Confirmation Card (No manual form!) */}
+                  <div className="rounded-2xl border border-emerald-400/30 bg-emerald-500/10 p-3">
+                    <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-200">
+                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                      <span>Đã tự động lưu vào Exam Journal</span>
+                    </div>
+                    {autoJournalSummary && (
+                      <p className="mt-1.5 text-[11px] leading-relaxed text-emerald-100/90">
+                        {autoJournalSummary}
+                      </p>
+                    )}
+                  </div>
+
+                  <button
+                    onClick={() => {
+                      setRunningExamId(null);
+                      setAutoJournalSummary(null);
+                    }}
+                    className="w-full rounded-2xl border border-white/15 bg-white/10 py-3 text-xs font-bold text-stone-100 hover:bg-white/15"
+                  >
+                    Quay lại danh sách Đề thi
+                  </button>
+                </div>
               )}
             </div>
           </aside>
@@ -684,6 +799,95 @@ export function ExamStudioView() {
                 </div>
               ))}
             </div>
+          </div>
+
+          {/* EXAM PROGRESS & REFLECTION JOURNAL (Tracks score trend & improvement per subject) */}
+          <div className="glass-panel mt-5 rounded-3xl p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+              <div className="flex items-center gap-2">
+                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-300">
+                  <TrendingUp className="h-4 w-4" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-bold text-stone-100">Exam Journal — Tiến độ &amp; Sự tiến bộ</h2>
+                  <p className="text-[11px] text-stone-400">
+                    Tự động tổng hợp điểm số, độ tiến bộ và lỗ hổng sau mỗi lần nộp đề
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 font-mono text-xs">
+                <span className="rounded-xl bg-white/5 px-2.5 py-1 text-stone-200">
+                  {examProgressStats.total} lần giải
+                </span>
+                {examProgressStats.latest !== null && (
+                  <span className="rounded-xl bg-[#e6c87a]/15 px-2.5 py-1 font-bold text-[#f4dfa1]">
+                    Gần nhất: {examProgressStats.latest}/10
+                  </span>
+                )}
+                {examProgressStats.delta !== null && (
+                  <span
+                    className={`rounded-xl px-2.5 py-1 font-bold ${
+                      examProgressStats.delta >= 0
+                        ? "bg-emerald-500/20 text-emerald-300"
+                        : "bg-rose-500/20 text-rose-300"
+                    }`}
+                  >
+                    {examProgressStats.delta >= 0 ? `+${examProgressStats.delta}` : examProgressStats.delta} điểm
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {courseExamJournals.length === 0 ? (
+              <div className="mt-4 rounded-2xl border border-dashed border-white/10 p-5 text-center text-xs text-stone-400">
+                Chưa có nhật ký giải đề cho môn này. Hoàn thành 1 đề ở trên — hệ thống sẽ tự động ghi nhận điểm số và lỗ hổng!
+              </div>
+            ) : (
+              <div className="mt-4 space-y-2.5">
+                {courseExamJournals
+                  .slice()
+                  .reverse()
+                  .map((entry) => (
+                    <div
+                      key={entry.id}
+                      className="rounded-2xl border border-white/10 bg-black/25 p-3.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <BookMarked className="h-3.5 w-3.5 text-[#e6c87a]" />
+                          <span className="text-xs font-bold text-stone-100">{entry.title}</span>
+                        </div>
+                        <div className="flex items-center gap-2 font-mono text-[11px]">
+                          {typeof entry.scoreSnapshot === "number" && (
+                            <span className="rounded-lg bg-emerald-500/15 px-2 py-0.5 font-bold text-emerald-300">
+                              {entry.scoreSnapshot}/10
+                            </span>
+                          )}
+                          {typeof entry.confidenceLevel === "number" && (
+                            <span className="rounded-lg bg-white/10 px-2 py-0.5 text-stone-300">
+                              Tự tin {entry.confidenceLevel}/5
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <p className="mt-1.5 text-[11px] leading-relaxed text-stone-300">{entry.contentMd}</p>
+                      {entry.mistakeTags.length > 0 && (
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {entry.mistakeTags.map((t, i) => (
+                            <span
+                              key={i}
+                              className="rounded-md bg-rose-500/15 px-2 py-0.5 text-[10px] font-medium text-rose-200"
+                            >
+                              Lưu ý: {t}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+              </div>
+            )}
           </div>
         </div>
       </div>

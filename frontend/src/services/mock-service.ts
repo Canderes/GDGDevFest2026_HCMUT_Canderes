@@ -1,8 +1,13 @@
 import {
+  CalendarEvent,
+  Course,
   DocStatus,
   DocType,
   DocumentItem,
+  JournalEntry,
+  MockExam,
   SocraticSnapResult,
+  UploadDocType,
 } from "@/contracts/api";
 import { AgentStreamEvent, parseAgentStreamEvent } from "@/contracts/sse";
 import type { StudyApiClient } from "./api-client";
@@ -13,11 +18,24 @@ import {
   INITIAL_FLASHCARDS,
   INITIAL_GRAPHS,
   INITIAL_HEALTH,
+  INITIAL_JOURNALS,
   INITIAL_MOCK_EXAMS,
   INITIAL_PROFILE,
   INITIAL_SCHEDULES,
   INITIAL_SEARCH_CORPUS,
 } from "./mock-data";
+import { SCHOOL_EVENTS, STUDY_BADGES, TASK_LESSONS } from "./workspace-lessons";
+
+function inferDocTypeFromFilename(filename: string): DocType {
+  const lower = filename.toLowerCase();
+  if (lower.includes("exam") || lower.includes("de_thi") || lower.includes("dethi") || lower.includes("giuaky") || lower.includes("cuoiky") || lower.includes("nganhangde")) {
+    return "exam";
+  }
+  if (lower.includes("syllabus") || lower.includes("curr") || lower.includes("decuong") || lower.includes("de_cuong")) {
+    return "curr";
+  }
+  return "slides";
+}
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -31,6 +49,18 @@ function stripVietnameseDiacritics(input: string): string {
 }
 
 const committedProposalIds = new Set<string>();
+let mockJournalsStore: JournalEntry[] = [...INITIAL_JOURNALS];
+let mockCalendarEventsStore: CalendarEvent[] = SCHOOL_EVENTS.map((ev): CalendarEvent => ({
+  id: ev.id,
+  courseCode: ev.courseCode,
+  eventDate: ev.date,
+  eventTime: ev.time,
+  title: ev.title,
+  description: "",
+  eventType: ev.type,
+  source: "local",
+  syncStatus: "local_only",
+}));
 
 function emitValidated(raw: AgentStreamEvent, onEvent: (e: AgentStreamEvent) => void) {
   const validated = parseAgentStreamEvent(JSON.stringify(raw));
@@ -38,6 +68,55 @@ function emitValidated(raw: AgentStreamEvent, onEvent: (e: AgentStreamEvent) => 
 }
 
 export const mockStudyService: StudyApiClient = {
+  async register(payload) {
+    await sleep(160);
+    const autoContent = `Hồ sơ khởi tạo tự động: Sinh viên năm ${payload.academicYear ?? 2} chuyên ngành ${
+      payload.major ?? INITIAL_PROFILE.major
+    }, mục tiêu GPA ${(payload.targetGpa ?? 3.6).toFixed(2)}/4.0.${
+      payload.backgroundSummary?.trim() ? ` Bối cảnh: ${payload.backgroundSummary.trim()}` : ""
+    }`;
+    mockJournalsStore = [
+      {
+        id: `jr-${Date.now()}`,
+        courseId: null,
+        mockExamId: null,
+        entryType: "onboarding_baseline",
+        title: `Khởi tạo hồ sơ học tập — ${payload.major ?? INITIAL_PROFILE.major}`,
+        contentMd: autoContent,
+        scoreSnapshot: null,
+        confidenceLevel: 3,
+        mistakeTags: [],
+        aiInsight: "Tự động theo dõi tiến bộ qua từng phiên học và đề thi.",
+        createdAt: new Date().toISOString(),
+      },
+      ...mockJournalsStore,
+    ];
+    return {
+      accessToken: "mock-jwt-registered",
+      tokenType: "bearer",
+      onboardingCompleted: true,
+      user: {
+        id: `user-${Date.now()}`,
+        email: payload.email,
+        displayName: payload.displayName,
+      },
+    };
+  },
+
+  async login(email) {
+    await sleep(120);
+    return {
+      accessToken: "mock-jwt-token",
+      tokenType: "bearer",
+      onboardingCompleted: true,
+      user: {
+        id: INITIAL_PROFILE.userId,
+        email: email || INITIAL_PROFILE.email,
+        displayName: INITIAL_PROFILE.displayName,
+      },
+    };
+  },
+
   async getHealth() {
     return INITIAL_HEALTH;
   },
@@ -51,15 +130,189 @@ export const mockStudyService: StudyApiClient = {
     return profile;
   },
 
+  async completeOnboarding(payload) {
+    await sleep(180);
+    if (payload.initialJournalNote?.trim()) {
+      mockJournalsStore = [
+        {
+          id: `jr-${Date.now()}`,
+          courseId: null,
+          mockExamId: null,
+          entryType: "onboarding_baseline",
+          title: "Định hướng học tập ban đầu",
+          contentMd: payload.initialJournalNote.trim(),
+          scoreSnapshot: null,
+          confidenceLevel: 3,
+          mistakeTags: [],
+          aiInsight: null,
+          createdAt: new Date().toISOString(),
+        },
+        ...mockJournalsStore,
+      ];
+    }
+    return {
+      ...INITIAL_PROFILE,
+      major: payload.major,
+      academicYear: payload.academicYear,
+      targetGpa: payload.targetGpa,
+      backgroundSummary: payload.backgroundSummary,
+      onboardingCompleted: true,
+    };
+  },
+
   async getCourses() {
     return INITIAL_COURSES;
+  },
+
+  async createCourse(payload) {
+    await sleep(160);
+    const created: Course = {
+      id: payload.code.toLowerCase().replace(/[^a-z0-9]/g, ""),
+      code: payload.code,
+      title: payload.title,
+      semester: payload.semester ?? "HK261",
+      examDate: payload.examDate ?? null,
+    };
+    return created;
+  },
+
+  async getCalendarEvents() {
+    return [...mockCalendarEventsStore];
+  },
+
+  async createCalendarEvent(payload) {
+    await sleep(120);
+    const course = INITIAL_COURSES.find((c) => c.id === payload.courseId);
+    const created: CalendarEvent = {
+      id: `ev-${Date.now()}`,
+      courseId: payload.courseId ?? null,
+      courseCode: course?.code ?? (payload.eventType === "personal" ? "CÁ NHÂN" : "LỊCH"),
+      eventDate: payload.eventDate,
+      eventTime: payload.eventTime,
+      endTime: payload.endTime ?? null,
+      title: payload.title,
+      description: payload.description ?? "",
+      eventType: payload.eventType,
+      source: "local",
+      syncStatus: "local_only",
+    };
+    mockCalendarEventsStore = [created, ...mockCalendarEventsStore];
+    return created;
+  },
+
+  async updateCalendarEvent(eventId, payload) {
+    await sleep(100);
+    let updated: CalendarEvent | null = null;
+    mockCalendarEventsStore = mockCalendarEventsStore.map((ev) => {
+      if (ev.id !== eventId) return ev;
+      updated = { ...ev, ...payload };
+      return updated;
+    });
+    if (!updated) throw new Error("Không tìm thấy sự kiện.");
+    return updated;
+  },
+
+  async deleteCalendarEvent(eventId) {
+    await sleep(100);
+    mockCalendarEventsStore = mockCalendarEventsStore.filter((ev) => ev.id !== eventId);
+  },
+
+  async syncGoogleCalendar(payload) {
+    await sleep(250);
+    if (!payload?.accessToken) {
+      return {
+        mode: "standalone_local",
+        connected: false,
+        pushedCount: 0,
+        pulledCount: 0,
+        pendingLocalCount: mockCalendarEventsStore.length,
+        message: "Đang chạy độc lập bằng cơ sở dữ liệu lịch cục bộ. Bấm kết nối Google Calendar khi muốn đồng bộ 2 chiều.",
+      };
+    }
+    const now = new Date().toISOString();
+    mockCalendarEventsStore = mockCalendarEventsStore.map((ev) => ({
+      ...ev,
+      syncStatus: "synced",
+      externalEventId: ev.externalEventId ?? `gcal_${ev.id}`,
+      lastSyncedAt: now,
+    }));
+    return {
+      mode: "synced",
+      connected: true,
+      pushedCount: mockCalendarEventsStore.length,
+      pulledCount: 0,
+      pendingLocalCount: 0,
+      message: `Đã đồng bộ ${mockCalendarEventsStore.length} sự kiện với Google Calendar (${payload.calendarId ?? "primary"}).`,
+    };
+  },
+
+  async getJournals(filters) {
+    return mockJournalsStore.filter((j) => {
+      if (filters?.courseId && j.courseId !== filters.courseId) return false;
+      if (filters?.entryType && j.entryType !== filters.entryType) return false;
+      if (filters?.mockExamId && j.mockExamId !== filters.mockExamId) return false;
+      return true;
+    });
+  },
+
+  async createJournal(payload) {
+    await sleep(120);
+    const created: JournalEntry = {
+      id: `jr-${Date.now()}`,
+      courseId: payload.courseId ?? null,
+      mockExamId: payload.mockExamId ?? null,
+      entryType: payload.entryType,
+      title: payload.title,
+      contentMd: payload.contentMd,
+      scoreSnapshot: payload.scoreSnapshot ?? null,
+      confidenceLevel: payload.confidenceLevel ?? null,
+      mistakeTags: payload.mistakeTags ?? [],
+      aiInsight: null,
+      createdAt: new Date().toISOString(),
+    };
+    mockJournalsStore = [created, ...mockJournalsStore];
+    return created;
+  },
+
+  async deleteJournal(journalId) {
+    await sleep(100);
+    mockJournalsStore = mockJournalsStore.filter((j) => j.id !== journalId);
+  },
+
+  async getExamProgress(courseId) {
+    const entries = mockJournalsStore
+      .filter((j) => j.entryType === "exam_reflection" && (!courseId || j.courseId === courseId))
+      .slice()
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    const scored = entries.map((e) => e.scoreSnapshot).filter((v): v is number => typeof v === "number");
+    const confs = entries.map((e) => e.confidenceLevel).filter((v): v is number => typeof v === "number");
+    const latest = scored.length ? scored[scored.length - 1] : null;
+    const prev = scored.length >= 2 ? scored[scored.length - 2] : null;
+    return {
+      courseId: courseId ?? null,
+      totalAttempts: entries.length,
+      latestScore: latest,
+      previousScore: prev,
+      scoreDelta: latest !== null && prev !== null ? Number((latest - prev).toFixed(2)) : null,
+      averageConfidence: confs.length ? Number((confs.reduce((a, b) => a + b, 0) / confs.length).toFixed(2)) : null,
+      timeline: entries.map((e) => ({
+        journalId: e.id,
+        courseId: e.courseId ?? null,
+        mockExamId: e.mockExamId ?? null,
+        title: e.title,
+        scoreSnapshot: e.scoreSnapshot ?? null,
+        confidenceLevel: e.confidenceLevel ?? null,
+        recordedAt: e.createdAt,
+      })),
+    };
   },
 
   async getDocuments(courseId) {
     return INITIAL_DOCUMENTS[courseId] ?? [];
   },
 
-  async uploadDocument(courseId, file, docType: DocType, onProgress) {
+  async uploadDocument(courseId, file, docType: UploadDocType, onProgress) {
+    const resolvedDocType: DocType = docType === "auto" ? inferDocTypeFromFilename(file.name) : docType;
     const existing = INITIAL_DOCUMENTS[courseId] ?? [];
     const normalized = file.name.trim().toLowerCase();
     const fakeHash = Array.from(normalized).reduce((acc, ch) => acc + ch.charCodeAt(0).toString(16), "").slice(0, 24);
@@ -67,13 +320,14 @@ export const mockStudyService: StudyApiClient = {
     // Simulate SHA-256 Deduplication
     const dup = existing.find((d) => d.filename.toLowerCase() === normalized);
     if (dup) {
-      return { ...dup, deduplicated: true };
+      return { ...dup, detectedDocType: dup.docType, deduplicated: true };
     }
 
     const doc: DocumentItem = {
       id: `doc-${Date.now()}`,
       courseId,
-      docType,
+      docType: resolvedDocType,
+      detectedDocType: resolvedDocType,
       filename: file.name,
       sha256Hash: fakeHash.padEnd(24, "a"),
       pageCount: Math.max(4, Math.min(80, Math.round(file.size / 35000) || 16)),
@@ -99,6 +353,35 @@ export const mockStudyService: StudyApiClient = {
     }
 
     return { ...doc };
+  },
+
+  async uploadDocumentBatch(courseId, files, docType = "auto") {
+    const items: DocumentItem[] = [];
+    for (const f of files.slice(0, 10)) {
+      const uploaded = await this.uploadDocument(courseId, f, docType);
+      items.push(uploaded);
+    }
+    return { items, rejected: [] };
+  },
+
+  async retryDocument(courseId, docId) {
+    await sleep(300);
+    const existing = (INITIAL_DOCUMENTS[courseId] ?? []).find((d) => d.id === docId);
+    if (existing) {
+      return { ...existing, status: "READY", failedStep: null, errorMessage: null };
+    }
+    return {
+      id: docId,
+      courseId,
+      docType: "slides",
+      filename: "Retried_Document.pdf",
+      sha256Hash: "retried00000000000000000",
+      pageCount: 12,
+      status: "READY",
+      failedStep: null,
+      errorMessage: null,
+      createdAt: new Date().toISOString(),
+    };
   },
 
   async hybridSearch(courseId, query, topK = 6) {
@@ -469,7 +752,77 @@ export const mockStudyService: StudyApiClient = {
     };
   },
 
+  async getScheduleLessons(_scheduleId, courseId = "co2003") {
+    await sleep(160);
+    return TASK_LESSONS[courseId] ?? TASK_LESSONS.co2003;
+  },
+
+  async submitLessonQuiz(lessonId, answers) {
+    await sleep(140);
+    const totalCount = Math.max(1, Object.keys(answers).length);
+    return {
+      lessonId,
+      score: 100,
+      correctCount: totalCount,
+      totalCount,
+    };
+  },
+
+  async getMockExams(courseId, period) {
+    const base = INITIAL_MOCK_EXAMS[courseId] ?? INITIAL_MOCK_EXAMS.co2003;
+    const exam: MockExam = {
+      ...base,
+      period: period ?? "midterm",
+      difficulty: "sample_match",
+      questionCount: base.questions.length,
+      basedOnSample: true,
+    };
+    return [exam];
+  },
+
+  async generateMockExam(courseId, payload) {
+    await sleep(450);
+    const base = INITIAL_MOCK_EXAMS[courseId] ?? INITIAL_MOCK_EXAMS.co2003;
+    const periodLabel = payload.period === "midterm" ? "Giữa kỳ" : "Cuối kỳ";
+    return {
+      id: `exam-ai-${Date.now()}`,
+      courseId,
+      title: `Đề ${periodLabel} (AI) — ${payload.questionCount} câu`,
+      focusMode: payload.difficulty === "weak_focus" ? "weak_nodes" : "exam_dna",
+      period: payload.period,
+      difficulty: payload.difficulty,
+      questionCount: payload.questionCount,
+      basedOnSample: payload.followSampleExam,
+      sampleSource: "Đề mẫu của môn học",
+      durationMinutes: Math.max(10, Math.round(payload.questionCount * 1.5)),
+      questions: base.questions,
+      status: "READY",
+      score: null,
+      createdAt: new Date().toISOString(),
+    };
+  },
+
+  async submitMockExam(examId, payload) {
+    await sleep(180);
+    const allExams = Object.values(INITIAL_MOCK_EXAMS);
+    const matched = allExams.find((e) => e.id === examId) ?? INITIAL_MOCK_EXAMS.co2003;
+    const totalCount = matched.questions.length;
+    const correctCount = matched.questions.filter((q) => payload.answers[q.id] === q.correctIndex).length;
+    return {
+      examId,
+      score: Math.round((correctCount / Math.max(1, totalCount)) * 100),
+      correctCount,
+      totalCount,
+    };
+  },
+
   async getFlashcards(courseId) {
+    if (!courseId) return Object.values(INITIAL_FLASHCARDS).flat();
+    return INITIAL_FLASHCARDS[courseId] ?? [];
+  },
+
+  async generateFlashcards(courseId) {
+    await sleep(300);
     return INITIAL_FLASHCARDS[courseId] ?? [];
   },
 
@@ -488,6 +841,21 @@ export const mockStudyService: StudyApiClient = {
     return { nextIntervalDays, stability, difficulty };
   },
 
+  async getGamificationSummary() {
+    return {
+      streakDays: 12,
+      dailyFocusMinutes: 75,
+      dailyRecallCompleted: 2,
+      dailyRecallGoal: 5,
+      badges: STUDY_BADGES,
+    };
+  },
+
+  async logFocusMinutes(minutes) {
+    await sleep(120);
+    return { focusMinutes: 75 + minutes, streakDays: 12 };
+  },
+
   async getMockExam(courseId) {
     return INITIAL_MOCK_EXAMS[courseId] ?? INITIAL_MOCK_EXAMS.co2003;
   },
@@ -495,6 +863,17 @@ export const mockStudyService: StudyApiClient = {
   async getSchedules(courseId) {
     if (!courseId) return INITIAL_SCHEDULES;
     return INITIAL_SCHEDULES.filter((s) => s.courseId === courseId);
+  },
+
+  async autoPlanSchedule(courseId) {
+    await sleep(250);
+    return INITIAL_SCHEDULES.filter((s) => s.courseId === courseId);
+  },
+
+  async updateScheduleStatus(scheduleId, status) {
+    await sleep(120);
+    const found = INITIAL_SCHEDULES.find((s) => s.id === scheduleId) ?? INITIAL_SCHEDULES[0];
+    return { ...found, id: scheduleId, status };
   },
 
   async repairMermaid(_brokenCode, _parserError) {

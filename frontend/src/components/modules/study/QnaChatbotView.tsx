@@ -16,7 +16,8 @@ import {
   X,
 } from "lucide-react";
 import { SocraticSnapResult } from "@/contracts/api";
-import { studyApi } from "@/services/api-client";
+import { formatApiErrorMessage, studyApi } from "@/services/api-client";
+import { resizeImageForUpload } from "@/lib/image-resizer";
 import { useWorkspace } from "@/store/workspace-store";
 import { SelfHealingMermaid } from "@/components/modules/chat/SelfHealingMermaid";
 
@@ -53,10 +54,11 @@ const STARTER_CARDS = [
  * supporting photo uploads, code checks (Python-verified 3-tier Socratic hints), RAG citations & Mermaid diagrams.
  */
 export function QnaChatbotView() {
-  const { activeCourseId, profile, updateNodeMastery } = useWorkspace();
+  const { activeCourseId, profile, updateNodeMastery, showToast } = useWorkspace();
   const [messages, setMessages] = useState<QnaMessage[]>([]);
   const [input, setInput] = useState("");
   const [attachedPhoto, setAttachedPhoto] = useState<string | null>(null);
+  const [attachedPhotoFile, setAttachedPhotoFile] = useState<File | null>(null);
   const [socraticMode, setSocraticMode] = useState(true);
   const [loading, setLoading] = useState(false);
   const [revealedTiers, setRevealedTiers] = useState<Record<string, 1 | 2 | 3>>({});
@@ -69,6 +71,7 @@ export function QnaChatbotView() {
   const sendPrompt = async (promptText: string, photoName?: string | null) => {
     const trimmed = promptText.trim();
     const img = photoName ?? attachedPhoto;
+    const imgFile = photoName ? undefined : (attachedPhotoFile ?? undefined);
     if ((!trimmed && !img) || loading) return;
 
     const uMsg: QnaMessage = {
@@ -82,6 +85,7 @@ export function QnaChatbotView() {
     setMessages((prev) => [...prev, uMsg, { id: aId, role: "assistant", text: "" }]);
     setInput("");
     setAttachedPhoto(null);
+    setAttachedPhotoFile(null);
     setLoading(true);
 
     try {
@@ -95,6 +99,7 @@ export function QnaChatbotView() {
         const res = await studyApi.runSocraticSnap(activeCourseId, {
           problemStatement: trimmed || "Kiểm tra bài giải viết tay trong ảnh",
           codeText: trimmed.includes("Node*") ? trimmed : undefined,
+          imageFile: imgFile,
           imagePreviewName: img ?? undefined,
         });
         updateNodeMastery(activeCourseId === "mt1003" ? "m_int" : "n_avl", 0.6, 0.2);
@@ -111,32 +116,48 @@ export function QnaChatbotView() {
           )
         );
       } else {
-        await studyApi.streamAgentChat(activeCourseId, trimmed, [], (ev) => {
-          if (ev.type === "text_delta") {
-            setMessages((prev) =>
-              prev.map((m) => (m.id === aId ? { ...m, text: m.text + ev.delta } : m))
-            );
-          } else if (ev.type === "citation") {
-            setMessages((prev) =>
-              prev.map((m) => (m.id === aId ? { ...m, citations: ev.items } : m))
-            );
-          } else if (ev.type === "ui_action" && ev.action === "RENDER_MERMAID") {
-            setMessages((prev) =>
-              prev.map((m) =>
-                m.id === aId
-                  ? {
-                      ...m,
-                      mermaid: {
-                        title: String(ev.payload.title ?? "Sơ đồ minh họa"),
-                        code: String(ev.payload.code ?? ""),
-                      },
-                    }
-                  : m
-              )
-            );
-          }
-        });
+        await studyApi.streamAgentChat(
+          activeCourseId,
+          trimmed,
+          [],
+          (ev) => {
+            if (ev.type === "text_delta") {
+              setMessages((prev) =>
+                prev.map((m) => (m.id === aId ? { ...m, text: m.text + ev.delta } : m))
+              );
+            } else if (ev.type === "citation") {
+              setMessages((prev) =>
+                prev.map((m) => (m.id === aId ? { ...m, citations: ev.items } : m))
+              );
+            } else if (ev.type === "error") {
+              setMessages((prev) =>
+                prev.map((m) => (m.id === aId ? { ...m, text: m.text || ev.message } : m))
+              );
+            } else if (ev.type === "ui_action" && ev.action === "RENDER_MERMAID") {
+              setMessages((prev) =>
+                prev.map((m) =>
+                  m.id === aId
+                    ? {
+                        ...m,
+                        mermaid: {
+                          title: String(ev.payload.title ?? "Sơ đồ minh họa"),
+                          code: String(ev.payload.code ?? ""),
+                        },
+                      }
+                    : m
+                )
+              );
+            }
+          },
+          { channel: "qna" }
+        );
       }
+    } catch (err) {
+      const friendly = formatApiErrorMessage(err);
+      setMessages((prev) =>
+        prev.map((m) => (m.id === aId && !m.text ? { ...m, text: friendly } : m))
+      );
+      showToast(friendly);
     } finally {
       setLoading(false);
     }
@@ -295,7 +316,13 @@ export function QnaChatbotView() {
           <div className="mb-2 inline-flex items-center gap-2 rounded-xl border border-[#e6c87a]/35 bg-[#e6c87a]/15 px-3 py-1.5 text-xs text-[#f4dfa1]">
             <Camera className="h-3.5 w-3.5" />
             <span>{attachedPhoto}</span>
-            <button onClick={() => setAttachedPhoto(null)} className="hover:text-white">
+            <button
+              onClick={() => {
+                setAttachedPhoto(null);
+                setAttachedPhotoFile(null);
+              }}
+              className="hover:text-white"
+            >
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
@@ -317,9 +344,18 @@ export function QnaChatbotView() {
               type="file"
               accept="image/*"
               className="hidden"
-              onChange={(ev) => {
+              onChange={async (ev) => {
                 const f = ev.target.files?.[0];
-                if (f) setAttachedPhoto(f.name);
+                if (!f) return;
+                try {
+                  const resized = await resizeImageForUpload(f);
+                  setAttachedPhoto(resized.file.name);
+                  setAttachedPhotoFile(resized.file);
+                } catch (err) {
+                  showToast(formatApiErrorMessage(err));
+                } finally {
+                  ev.target.value = "";
+                }
               }}
             />
           </label>

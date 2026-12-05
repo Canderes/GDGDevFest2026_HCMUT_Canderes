@@ -7,8 +7,8 @@
 | `M0-CP1` | Governance, `AGENTS.md`, `SPECS.md`, Rules, Skills, MCP | `DONE` | `f36cd5b` | Đã khớp toàn bộ scope 6 Core + 5 Breakthrough |
 | `M0-CP2` | `docker-compose.yml` (`pgvector`) + Alembic **18 nhóm bảng** + Seed HCMUT | `DONE` | `feat/m0-core-scaffold` | Đã thêm HNSW (`vector(768)`) + GIN (`immutable_unaccent`) + SQLite dual test |
 | `M0-CP3` | `VertexGateway` (Circuit Breaker + Fallback + \$5/người Ledger + `MOCK_AI`) | `DONE` | `feat/m0-core-scaffold` | Unit test pass: `MOCK_AI`, Circuit Breaker, no-400 fallback, \$3.50/\$4.50 caps |
-| `M0-CP4` | Core FastAPI (`CamelModel`, Auth, Profile, Courses, Calendar) + Extensible Stubs + Deploy Kit (`Dockerfile`, Cloud Shell & Cloudflare guide, CI) | `DONE` | `feat/m0-core-scaffold` | Auto-mount M1/M2 routers + `StubKnowledgeService` mở khóa song song |
-| `M0-CP5` | PR Reviews (M1/M2/M3) + Live Cloud Run/Cloudflare Deploy + Smoke Test & Golden Eval | `TODO` | — | Thực hiện sau khi M1/M2/M3 mở PR |
+| `M0-CP4` | Core FastAPI (`CamelModel`, Auth/Register/Onboarding, Profile, Courses, Calendar CRUD+Sync, Learning/Exam Journals, Health v2.1) + PyMuPDF/Pillow + Extensible Stubs + Deploy Kit | `DONE` | `feat/m0-contract-v2-1-core-flow` | Chốt PR #2 (M1), đồng bộ PR #1 (M3), pass toàn bộ unit/integration tests (`MOCK_AI=true`) |
+| `M0-CP5` | PR Reviews (M1/M2/M3) + **Kiểm tra toàn vẹn Localhost E2E** → rồi mới Deploy Cloud Run / Cloudflare Pages | `IN_PROGRESS` | — | Đã review PR #1 (M3) & PR #2 (M1); kiểm chứng Localhost 100% trước khi deploy |
 
 ## 2. Notes về Lỗi & Bài học Kỹ thuật (Error & Fix Log)
 
