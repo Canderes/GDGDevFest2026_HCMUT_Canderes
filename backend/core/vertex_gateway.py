@@ -32,10 +32,12 @@ from core.schemas import AppError, BudgetStatusSchema
 TaskTier = Literal["lite", "standard", "reasoning"]
 ModuleTag = Literal["m0", "m1", "m2"]
 
-# Conservative USD pricing per 1,000,000 tokens (Gemini 2.5 + Embeddings)
+# Conservative USD pricing per 1,000,000 tokens (100% Google Gemini + Embeddings)
 MODEL_PRICING_PER_1M: dict[str, tuple[float, float]] = {
     "gemini-2.5-flash-lite": (0.10, 0.40),
     "gemini-2.5-flash": (0.30, 2.50),
+    "gemini-3.5-flash-lite": (0.10, 0.40),
+    "gemini-3.5-flash": (0.30, 2.50),
     "gemini-embedding-001": (0.15, 0.00),
     "text-embedding-005": (0.15, 0.00),
 }
@@ -319,22 +321,24 @@ class VertexGateway:
 
         primary_loc = self.settings.google_cloud_location or "us-central1"
         degraded = status.mode == "DEGRADED_LITE"
+        std_model = self.settings.google_standard_model or "gemini-2.5-flash"
+        lite_model = self.settings.google_lite_model or "gemini-2.5-flash-lite"
         backup_targets = [f"backup:{i}" for i in range(len(self.settings.backup_api_keys_list))]
 
         if task_tier == "lite" or degraded:
             chain: list[tuple[str, str]] = [
-                ("gemini-2.5-flash-lite", primary_loc),
-                ("gemini-2.5-flash-lite", "global"),
+                (lite_model, primary_loc),
+                (lite_model, "global"),
             ]
-            chain.extend(("gemini-2.5-flash-lite", b) for b in backup_targets)
+            chain.extend((lite_model, b) for b in backup_targets)
             return chain, degraded
 
         chain = [
-            ("gemini-2.5-flash", primary_loc),
-            ("gemini-2.5-flash", "global"),
-            ("gemini-2.5-flash-lite", "global"),
+            (std_model, primary_loc),
+            (std_model, "global"),
+            (lite_model, "global"),
         ]
-        chain.extend(("gemini-2.5-flash-lite", b) for b in backup_targets)
+        chain.extend((lite_model, b) for b in backup_targets)
         return chain, False
 
     async def _record_usage(
@@ -386,8 +390,8 @@ class VertexGateway:
         elif request_payload.get("enable_code_execution"):
             config_kwargs["tools"] = [types.Tool(code_execution=types.ToolCodeExecution())]
 
-        # Disable thinking when degraded to lite to protect $5 credits
-        if request_payload.get("disable_thinking"):
+        # Disable thinking when degraded to lite to protect $5 credits (Gemini 2.5 supports thinking_budget=0)
+        if request_payload.get("disable_thinking") and model_id.startswith("gemini-2.5"):
             config_kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
 
         config = types.GenerateContentConfig(**config_kwargs)
@@ -467,8 +471,8 @@ class VertexGateway:
                             upstream_code=400,
                         ) from exc
 
-                    # Auth/quota failure (401/403) on primary can fail over to next teammate backup key!
-                    if status_code in (401, 403) and len(chain) > 1:
+                    # Auth/quota/retired-model failure (401/403/404) can fail over to next target/backup key
+                    if status_code in (401, 403, 404) and len(chain) > 1:
                         breaker.record_failure()
                         break
 
@@ -608,13 +612,20 @@ class VertexGateway:
         from google.genai import types
 
         primary_loc = self.settings.google_cloud_location or "us-central1"
+        embed_targets: list[tuple[str, str]] = [
+            ("gemini-embedding-001", primary_loc),
+            ("text-embedding-005", primary_loc),
+        ]
+        for idx in range(len(self.settings.backup_api_keys_list)):
+            embed_targets.append(("gemini-embedding-001", f"backup:{idx}"))
+
         last_error: Exception | None = None
-        for model_id in ("gemini-embedding-001", "text-embedding-005"):
-            breaker = self._get_breaker(model_id, primary_loc)
+        for model_id, target_loc in embed_targets:
+            breaker = self._get_breaker(model_id, target_loc)
             if not breaker.allow_request():
                 continue
             try:
-                client = self._get_genai_client(primary_loc)
+                client = self._get_genai_client(target_loc)
                 cfg = types.EmbedContentConfig(
                     task_type=task_type,
                     output_dimensionality=output_dim,
@@ -635,7 +646,7 @@ class VertexGateway:
                     response=GatewayResponse(
                         text="",
                         model_id=model_id,
-                        location=primary_loc,
+                        location=target_loc,
                         input_tokens=est_tokens,
                         estimated_usd=cost,
                     ),

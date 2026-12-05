@@ -98,6 +98,8 @@ class Settings(BaseSettings):
     google_api_key: str = ""
     # Comma-separated backup Google AI keys from teammates (supports optional `vertex:<key>` or `gemini:<key>` prefix)
     google_backup_api_keys: str = ""
+    google_standard_model: str = "gemini-2.5-flash"
+    google_lite_model: str = "gemini-2.5-flash-lite"
 
     # FinOps $5 USD / member credit guardrails
     mock_ai: bool = True

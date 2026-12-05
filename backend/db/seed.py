@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.auth import DEMO_USER_DISPLAY_NAME, DEMO_USER_EMAIL, DEMO_USER_ID, hash_password
 from db.models import (
+    Base,
     CalendarEvent,
     ConceptEdge,
     ConceptNode,
@@ -21,7 +22,7 @@ from db.models import (
     User,
     UserProfile,
 )
-from db.session import get_session_factory
+from db.session import get_engine, get_session_factory
 
 COURSE_DSA_ID = UUID("10000000-0000-4000-8000-000000000001")
 COURSE_CALC_ID = UUID("10000000-0000-4000-8000-000000000002")
@@ -282,6 +283,13 @@ async def seed_demo_data(session: AsyncSession) -> None:
 
 
 async def _main() -> None:
+    from core.config import get_settings
+
+    if get_settings().database_url.startswith("sqlite"):
+        engine = get_engine()
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+
     factory = get_session_factory()
     async with factory() as session:
         await seed_demo_data(session)

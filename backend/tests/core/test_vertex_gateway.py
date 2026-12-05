@@ -56,7 +56,7 @@ async def test_http_400_never_retries_and_never_falls_back() -> None:
         raise FakeHttpError(400, "Invalid JSON schema")
 
     gw = VertexGateway(
-        settings=Settings(mock_ai=False, google_cloud_location="us-central1"),
+        settings=Settings(_env_file=None, mock_ai=False, google_cloud_location="us-central1"),
         base_backoff_sec=0.001,
         _live_invoker=fail_400,
     )
@@ -86,7 +86,7 @@ async def test_fallback_chain_and_circuit_breaker_open_on_503() -> None:
         )
 
     gw = VertexGateway(
-        settings=Settings(mock_ai=False, google_cloud_location="us-central1"),
+        settings=Settings(_env_file=None, mock_ai=False, google_cloud_location="us-central1"),
         max_retries_per_target=2,
         failure_threshold=3,
         base_backoff_sec=0.001,
@@ -121,6 +121,7 @@ async def test_finops_soft_cap_degrades_to_lite_and_hard_cap_blocks() -> None:
 
     gw = VertexGateway(
         settings=Settings(
+            _env_file=None,
             mock_ai=False,
             budget_total_usd=5.00,
             budget_soft_cap_usd=3.50,
@@ -165,6 +166,7 @@ async def test_backup_api_keys_failover_on_429_and_403() -> None:
 
     gw = VertexGateway(
         settings=Settings(
+            _env_file=None,
             mock_ai=False,
             google_cloud_location="us-central1",
             google_backup_api_keys="gemini:key_member_2,vertex:key_member_3",
