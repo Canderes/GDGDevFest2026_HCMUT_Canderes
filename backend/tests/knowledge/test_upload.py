@@ -1,5 +1,6 @@
 """CP1 API checks using temporary SQLite and local file storage."""
 
+import asyncio
 import json
 from collections.abc import AsyncIterator
 from datetime import datetime, timedelta
@@ -24,9 +25,10 @@ from db.seed import COURSE_CALC_ID, COURSE_DSA_ID, seed_demo_data
 from db.session import get_engine, get_session_factory, reset_engine
 from httpx import ASGITransport, AsyncClient
 from main import create_app
-from modules.knowledge.exam_dna import ExamDnaSchema, ExamQuestion
+from modules.knowledge.exam_dna import ExamDnaSchema, ExamQuestion, _mock_questions
 from modules.knowledge.graph import ConceptDraft, CourseGraphSchema, RelationDraft
 from modules.knowledge.parsing import extract_chunks
+from modules.knowledge.pipeline import process_document
 from modules.knowledge.service import KnowledgeService
 from PIL import Image
 from pymupdf.utils import insert_text, new_page
@@ -259,6 +261,36 @@ async def test_pipeline_retries_embedding_from_persisted_parsed_chunks(
     assert (await live_client.post(f"{DOCUMENTS_PATH}/{document_id}/retry")).status_code == 409
 
 
+async def test_concurrent_upload_only_starts_one_pipeline(
+    live_client: AsyncClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def mock_generation(*_args: object, **kwargs: object) -> GatewayResponse:
+        if kwargs.get("max_output_tokens") == 32:
+            await asyncio.sleep(0.05)  # Let the other request overlap first-touch classification.
+        return GatewayResponse(text="", mocked=True)
+
+    generate = AsyncMock(side_effect=mock_generation)
+    process = AsyncMock(wraps=process_document)
+    monkeypatch.setattr(VertexGateway, "generate_text", generate)
+    monkeypatch.setattr("modules.knowledge.router.process_document", process)
+    data = pdf_bytes("AVL tree rotations preserve the in-order traversal of a search tree.")
+    responses = await asyncio.gather(*[
+        live_client.post(DOCUMENTS_PATH, files={"file": (name, data, "application/pdf")})
+        for name in ("doc1.pdf", "doc2.pdf")
+    ])
+    assert [response.status_code for response in responses] == [202, 202]
+    a, b = [response.json() for response in responses]
+    assert a["id"] == b["id"] and a["deduplicated"] != b["deduplicated"]
+    process.assert_awaited_once()
+    assert sum(call.kwargs.get("max_output_tokens") == 32 for call in generate.await_args_list) == 1
+    listing = await live_client.get(DOCUMENTS_PATH)
+    row, = listing.json()
+    assert row["id"] == a["id"] and row["status"] == "READY"
+    assert list((tmp_path / "uploads" / str(COURSE_DSA_ID)).iterdir()) == [
+        tmp_path / "uploads" / str(COURSE_DSA_ID) / row["id"],
+    ]
+
+
 async def test_hybrid_search_returns_vietnamese_pdf_citations(live_client: AsyncClient) -> None:
     with pymupdf.open() as document:
         page = new_page(document)
@@ -334,7 +366,7 @@ async def test_exam_dna_backfills_and_merges_report(live_client: AsyncClient, mo
         })
         assert response.status_code == 202, response.text
 
-    first = pdf_bytes("Question 1: Explain Merge Sort.\nQuestion 2: Implement Merge Sort for a small array.")
+    first = pdf_bytes("Problem 1: Explain Merge Sort.\nQuestion 2: Implement Merge Sort for a small array.")
     await upload("first-exam.pdf", "exam", first)
     assert (await live_client.get(f"{path}/documents")).json()[0]["status"] == "READY"
     empty = (await live_client.get(f"{path}/exam-dna")).json()
@@ -379,7 +411,7 @@ async def test_exam_dna_retries_and_validates_structured_questions(live_client: 
     parse = AsyncMock(wraps=extract_chunks)
     monkeypatch.setattr("modules.knowledge.pipeline.extract_chunks", parse)
     draft = ExamDnaSchema(questions=[
-        ExamQuestion(page=1, question_ref="Question 1", concept_keys=["avl_rotations", "outside_course"], question_type="Tự luận", bloom="apply"),
+        ExamQuestion(page=1, question_ref="Problem 1", concept_keys=["avl_rotations", "outside_course"], question_type="Tự luận", bloom="apply"),
         ExamQuestion(page=1, question_ref="1", concept_keys=["avl_rotations"], question_type="Tự luận", bloom="understand"),
         ExamQuestion(page=99, question_ref="2", concept_keys=["bst_fundamentals"], question_type="Tự luận", bloom="remember"),
     ])
@@ -406,6 +438,14 @@ async def test_exam_dna_retries_and_validates_structured_questions(live_client: 
     parse.assert_awaited_once()
     assert generate.await_count == 2
     assert all(call.kwargs["response_schema"] is ExamDnaSchema for call in generate.await_args_list)
+
+
+def test_exam_dna_mock_does_not_match_page_numbers_as_concepts() -> None:
+    draft = _mock_questions([(3, "Problem 1. [2 points] Explain Merge Sort.")], [
+        ("2", "2", "Page header"), ("merge_sort", "Merge Sort", "Sorting"),
+    ])
+    question, = draft.questions
+    assert (question.page, question.question_ref, question.concept_keys) == (3, "1", ["merge_sort"])
 
 
 async def test_m2_consumes_ingested_sources_and_exam_dna(live_client: AsyncClient) -> None:

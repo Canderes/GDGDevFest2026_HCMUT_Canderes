@@ -23,7 +23,8 @@ from .search import normalize_text
 _BATCH_SIZE = 12
 _CACHE_KEY = "_examAnalyses"
 _UNMAPPED = "Chưa đối chiếu được chủ đề"
-_QUESTION = re.compile(r"^\s*(?:câu|question|q)\s*\.?\s*(\d+[a-z]?)\b\s*[:.)-]?\s*(.*)", re.IGNORECASE)
+_QUESTION_PREFIX = r"(?:câu|cau|question|problem|q)"
+_QUESTION = re.compile(rf"^\s*{_QUESTION_PREFIX}\s*\.?\s*(\d+[a-z]?)\b\s*[:.)-]?\s*(.*)", re.IGNORECASE)
 _course_locks: WeakValueDictionary[UUID, asyncio.Lock] = WeakValueDictionary()
 
 
@@ -44,6 +45,12 @@ _cached_questions = TypeAdapter(list[ExamQuestion])
 
 def _mock_questions(excerpts: list[tuple[int, str]], catalog: list[tuple[str, str, str]]) -> ExamDnaSchema:
     # Mock only counts question markers actually present in the PDF; never creates sample questions.
+    # A number-only label from a slide's page header must not match exam scores or page numbers.
+    matchers = [
+        (key, re.compile(rf"(?<!\w)(?:{'|'.join(re.escape(token) for token in tokens)})(?!\w)"))
+        for key, label, _ in catalog
+        if (tokens := [token for token in (normalize_text(label), key.replace("_", " ")) if any(c.isalpha() for c in token)])
+    ]
     questions: list[ExamQuestion] = []
     for page, excerpt in excerpts:
         matches = [(idx, match) for idx, line in enumerate(excerpt.splitlines()) if (match := _QUESTION.match(line))]
@@ -52,10 +59,7 @@ def _mock_questions(excerpts: list[tuple[int, str]], catalog: list[tuple[str, st
             end = matches[i + 1][0] if i + 1 < len(matches) else len(lines)
             body = "\n".join([match[2], *lines[idx + 1:end]])
             normalized = normalize_text(body)
-            keys = [key for key, label, _ in catalog if any(
-                token and re.search(rf"(?<!\w){re.escape(token)}(?!\w)", normalized)
-                for token in (normalize_text(label), key.replace("_", " "))
-            )]
+            keys = [key for key, pattern in matchers if pattern.search(normalized)]
             bloom: BloomLevel = "analyze" if re.search(r"phan tich|compare|analy[sz]e", normalized) else (
                 "apply" if re.search(r"tinh |ap dung|calculate|implement", normalized) else (
                     "understand" if re.search(r"giai thich|explain|describe", normalized) else "remember"
@@ -68,7 +72,7 @@ def _mock_questions(excerpts: list[tuple[int, str]], catalog: list[tuple[str, st
 
 def _question_ref(value: str) -> str:
     value = normalize_text(value).strip()
-    return concept_slug(re.sub(r"^(?:cau|question|q)\s*\.?\s*(?=\d)", "", value))
+    return concept_slug(re.sub(rf"^{_QUESTION_PREFIX}\s*\.?\s*(?=\d)", "", value))
 
 
 async def _analyze_document(
