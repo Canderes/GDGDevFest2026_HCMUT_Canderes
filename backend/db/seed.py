@@ -144,6 +144,44 @@ async def seed_demo_data(session: AsyncSession) -> None:
             )
         )
 
+    existing_calc_nodes = (
+        await session.execute(select(ConceptNode).where(ConceptNode.course_id == COURSE_CALC_ID))
+    ).scalars().first()
+    if existing_calc_nodes is None:
+        n_taylor = ConceptNode(
+            course_id=COURSE_CALC_ID,
+            concept_key="taylor_maclaurin_expansion",
+            label="Khai triển Taylor & Maclaurin",
+            summary="Xấp xỉ hàm khả vi bằng đa thức Taylor và ước lượng phần dư Peano/Lagrange.",
+            chapter="Chương 2: Đạo hàm & Vi phân",
+            exam_weight=0.35,
+            is_exam_hotspot=True,
+            pos_x=100.0,
+            pos_y=120.0,
+        )
+        n_improper = ConceptNode(
+            course_id=COURSE_CALC_ID,
+            concept_key="improper_integrals_type2",
+            label="Tích phân Suy rộng loại 1 & loại 2",
+            summary="Khảo sát sự hội tụ bằng tiêu chuẩn so sánh và tính giá trị tích phân suy rộng.",
+            chapter="Chương 4: Tích phân",
+            exam_weight=0.40,
+            is_exam_hotspot=True,
+            pos_x=420.0,
+            pos_y=120.0,
+        )
+        session.add_all([n_taylor, n_improper])
+        await session.flush()
+        session.add(
+            ConceptEdge(
+                course_id=COURSE_CALC_ID,
+                source_node_id=n_taylor.id,
+                target_node_id=n_improper.id,
+                edge_type="PREREQUISITE",
+                weight=1.0,
+            )
+        )
+
     existing_journals = (
         await session.execute(select(LearningJournal).where(LearningJournal.user_id == DEMO_USER_ID))
     ).scalars().first()

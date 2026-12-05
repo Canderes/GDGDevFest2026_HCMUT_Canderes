@@ -240,6 +240,7 @@ class VertexGateway:
     def _get_genai_client(self, location: str) -> Any:
         """
         Lazily initialize `google.genai.Client` with SDK hidden retries disabled.
+        Supports primary Vertex AI / Gemini API targets AND backup teammate API keys (`backup:<idx>`).
         This is the ONLY place in the entire repository allowed to instantiate `genai.Client()`.
         """
         if location not in self._clients:
@@ -247,13 +248,34 @@ class VertexGateway:
             from google.genai import types
 
             http_opts = types.HttpOptions(timeout=30_000)
-            if self.settings.google_genai_use_vertexai:
-                self._clients[location] = genai.Client(
-                    vertexai=True,
-                    project=self.settings.google_cloud_project,
-                    location=location,
-                    http_options=http_opts,
-                )
+            if location.startswith("backup:"):
+                idx = int(location.split(":", 1)[1])
+                use_vertex, api_key = self.settings.backup_api_keys_list[idx]
+                if use_vertex:
+                    self._clients[location] = genai.Client(
+                        vertexai=True,
+                        api_key=api_key,
+                        http_options=http_opts,
+                    )
+                else:
+                    self._clients[location] = genai.Client(
+                        api_key=api_key,
+                        http_options=http_opts,
+                    )
+            elif self.settings.google_genai_use_vertexai:
+                if self.settings.google_api_key and not self.settings.google_cloud_project:
+                    self._clients[location] = genai.Client(
+                        vertexai=True,
+                        api_key=self.settings.google_api_key,
+                        http_options=http_opts,
+                    )
+                else:
+                    self._clients[location] = genai.Client(
+                        vertexai=True,
+                        project=self.settings.google_cloud_project,
+                        location=location,
+                        http_options=http_opts,
+                    )
             else:
                 self._clients[location] = genai.Client(
                     api_key=self.settings.google_api_key,
@@ -290,25 +312,30 @@ class VertexGateway:
         )
 
     def _resolve_fallback_chain(self, task_tier: TaskTier) -> tuple[list[tuple[str, str]], bool]:
-        """Build 100% Google AI fallback chain respecting FinOps soft cap ($3.50)."""
+        """Build 100% Google AI fallback chain respecting FinOps soft cap ($3.50) + teammate backup keys."""
         status = self.get_budget_status()
         if status.mode == "BUDGET_EXCEEDED":
             raise BudgetExceededError(status.spent_usd, status.hard_cap_usd)
 
         primary_loc = self.settings.google_cloud_location or "us-central1"
         degraded = status.mode == "DEGRADED_LITE"
+        backup_targets = [f"backup:{i}" for i in range(len(self.settings.backup_api_keys_list))]
 
         if task_tier == "lite" or degraded:
-            return [
+            chain: list[tuple[str, str]] = [
                 ("gemini-2.5-flash-lite", primary_loc),
                 ("gemini-2.5-flash-lite", "global"),
-            ], degraded
+            ]
+            chain.extend(("gemini-2.5-flash-lite", b) for b in backup_targets)
+            return chain, degraded
 
-        return [
+        chain = [
             ("gemini-2.5-flash", primary_loc),
             ("gemini-2.5-flash", "global"),
             ("gemini-2.5-flash-lite", "global"),
-        ], False
+        ]
+        chain.extend(("gemini-2.5-flash-lite", b) for b in backup_targets)
+        return chain, False
 
     async def _record_usage(
         self,
@@ -439,6 +466,11 @@ class VertexGateway:
                             status_code=400,
                             upstream_code=400,
                         ) from exc
+
+                    # Auth/quota failure (401/403) on primary can fail over to next teammate backup key!
+                    if status_code in (401, 403) and len(chain) > 1:
+                        breaker.record_failure()
+                        break
 
                     if not _is_transient_error(exc):
                         raise UpstreamAIError(

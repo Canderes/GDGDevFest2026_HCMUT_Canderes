@@ -8,10 +8,10 @@
 
 | Module | Owner | Giai đoạn hiện tại | Trạng thái | PR gần nhất đã merge | Blocker hiện tại |
 | :--- | :--- | :--- | :---: | :--- | :--- |
-| **M0 — Core Infra & Contracts** | Lead + Coordinator AI | Phase 1: Core Infra, Gateway, 18-table DB & Deploy Kit | `DONE_VERIFIED` | `feat/m0-core-scaffold` | *(Không có — sẵn sàng Review PR & Deploy Cloud Run)* |
-| **M1 — Knowledge, RAG & GraphRAG** | Member 2 + AI | Phase 1: Ready for Implementation | `READY_FOR_IMPL` | *(chưa có)* | *(Đã mở khóa! Pull `main` và tạo nhánh `feat/m1-*`)* |
-| **M2 — Agents, Socratic & Learning** | Member 3 + AI | Phase 1: Ready for Implementation | `READY_FOR_IMPL` | *(chưa có)* | *(Đã mở khóa kèm `StubKnowledgeService`! Tạo nhánh `feat/m2-*`)* |
-| **M3 — Frontend Canvas UI** | Member 4 + AI | Phase 1: UI v3.1 Locked + Cloudflare Static Export | `READY_FOR_IMPL` | Prototype v3.1 | Bổ sung HTTP methods v2 trong `api-client.ts` & deploy Cloudflare Pages |
+| **M0 — Core Infra & Contracts** | Lead + Coordinator AI | Phase 2: Deploy-Ready Core + Multi-Key Failover | `DONE_VERIFIED` | `main` | *(Hoàn tất 100%: 19 nhóm bảng, SSL Neon/Supabase, Backup Keys, Auto-Journal)* |
+| **M1 — Knowledge, RAG & GraphRAG** | Member 2 + AI | Phase 2: Code pushed (`feat/m1-cp1-upload`) | `IN_REVIEW` | `0ec5801` *(chờ merge)* | Đã push đủ 14 file (`0` conflict với `main`) — sẵn sàng M0 review & merge |
+| **M2 — Agents, Exam Studio & Learning** | Member 3 + AI | Phase 2: Merged Core Demo (Exam + Auto-Journal + SSE) | `DONE_VERIFIED` | PR #5 (`b030763`) | 30/30 tests M2 pass; P0 mở rộng tiếp: Workspace Lessons, Planner, Mermaid Repair |
+| **M3 — Frontend Canvas UI** | Member 4 + AI | Phase 2: Merged Live Polling + Chart + Batch UI | `DONE_VERIFIED` | PR #4 (`228d153`) | 26/26 Vitest pass + Static Export sẵn sàng Cloudflare Pages |
 
 ### Quy ước Trạng thái
 - `WAITING_M0` / `BLOCKED`: Đang đợi dependency hoặc gặp lỗi chặn.

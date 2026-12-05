@@ -144,3 +144,38 @@ async def test_finops_soft_cap_degrades_to_lite_and_hard_cap_blocks() -> None:
         await gw.generate_text("blocked call", task_tier="lite", module="m2")
     assert exc_info.value.code == "BUDGET_EXCEEDED"
     assert exc_info.value.status_code == 429
+
+
+@pytest.mark.asyncio
+async def test_backup_api_keys_failover_on_429_and_403() -> None:
+    visited: list[tuple[str, str]] = []
+
+    async def quota_fail_primary(model_id: str, location: str, _payload: dict) -> GatewayResponse:
+        visited.append((model_id, location))
+        if not location.startswith("backup:"):
+            raise FakeHttpError(403, "Quota or billing exhausted on primary project")
+        if location == "backup:0":
+            raise FakeHttpError(429, "Rate limited on backup 0")
+        return GatewayResponse(
+            text="Recovered on backup teammate key #2",
+            model_id=model_id,
+            location=location,
+            estimated_usd=0.0001,
+        )
+
+    gw = VertexGateway(
+        settings=Settings(
+            mock_ai=False,
+            google_cloud_location="us-central1",
+            google_backup_api_keys="gemini:key_member_2,vertex:key_member_3",
+        ),
+        max_retries_per_target=0,
+        base_backoff_sec=0.001,
+        _live_invoker=quota_fail_primary,
+    )
+
+    resp = await gw.generate_text("test failover", task_tier="lite", module="m2")
+    assert resp.location == "backup:1"
+    assert resp.text == "Recovered on backup teammate key #2"
+    assert ("gemini-2.5-flash-lite", "backup:0") in visited
+    assert ("gemini-2.5-flash-lite", "backup:1") in visited

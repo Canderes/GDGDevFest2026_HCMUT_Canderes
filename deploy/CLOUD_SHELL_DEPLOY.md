@@ -86,8 +86,9 @@ gcloud run deploy canderes-api \
   --min-instances 0 \
   --max-instances 2 \
   --set-env-vars "GOOGLE_GENAI_USE_VERTEXAI=true,GOOGLE_CLOUD_PROJECT=${PROJECT_ID},GOOGLE_CLOUD_LOCATION=${REGION},MOCK_AI=true,BUDGET_SOFT_CAP_USD=3.50,BUDGET_HARD_CAP_USD=4.50,ALLOW_DEMO_FALLBACK=true,ALLOWED_ORIGINS=http://localhost:3000,https://canderes.pages.dev" \
-  --set-env-vars "DATABASE_URL=${DATABASE_URL},JWT_SECRET=<CHUOI_BI_MAT_NG_NHIEN_32_KY_TU>"
+  --set-env-vars "DATABASE_URL=${DATABASE_URL},JWT_SECRET=<CHUOI_BI_MAT_NG_NHIEN_32_KY_TU>,GOOGLE_BACKUP_API_KEYS=<KEY_DU_PHONG_1>,<KEY_DU_PHONG_2>"
 ```
+> *(Ghi chú: `DATABASE_URL` copy thẳng từ Neon/Supabase kể cả `?sslmode=require&channel_binding=require` sẽ được Backend tự chuẩn hóa cho `asyncpg`. `GOOGLE_BACKUP_API_KEYS` hỗ trợ prefix `vertex:<key>` hoặc `gemini:<key>`, tự xoay vòng khi project/key chính bị `429`/`403`.)*
 
 Sau khi deploy xong, kiểm tra ngay:
 ```bash
