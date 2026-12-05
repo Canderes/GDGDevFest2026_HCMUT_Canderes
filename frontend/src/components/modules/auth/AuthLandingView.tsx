@@ -99,28 +99,28 @@ export function AuthLandingView() {
         </g>
       </svg>
 
-      <div className="relative z-10 grid w-full max-w-5xl grid-cols-1 items-center gap-6 md:gap-10 lg:grid-cols-12">
+      <div className="relative z-10 grid w-full max-w-5xl grid-cols-1 items-center gap-5 md:gap-10 lg:grid-cols-12">
         {/* Left: Brand Storytelling */}
-        <div className="space-y-6 lg:col-span-6">
-          <div className="inline-flex items-center gap-2 rounded-full border border-[#e6c87a]/30 bg-[#e6c87a]/10 px-3.5 py-1.5 text-xs font-semibold text-[#f4dfa1] backdrop-blur-md">
+        <div className="space-y-6 max-md:contents lg:col-span-6">
+          <div className="max-md:order-1 max-md:justify-self-start inline-flex items-center gap-2 rounded-full border border-[#e6c87a]/30 bg-[#e6c87a]/10 px-3.5 py-1.5 text-xs font-semibold text-[#f4dfa1] backdrop-blur-md">
             <Sparkles className="h-3.5 w-3.5" />
             <span>Personal Second Brain cho Sinh viên Việt Nam</span>
           </div>
 
-          <h1 className="text-4xl font-extrabold leading-tight tracking-tight text-stone-50 sm:text-5xl">
+          <h1 className="max-md:order-2 text-4xl font-extrabold leading-tight tracking-tight text-stone-50 sm:text-5xl">
             Học tập có định hướng,{" "}
             <span className="bg-gradient-to-r from-[#f4dfa1] via-[#e6c87a] to-emerald-300 bg-clip-text text-transparent">
               không còn ôn thi mù mờ.
             </span>
           </h1>
 
-          <p className="max-w-xl text-sm leading-relaxed text-stone-300">
+          <p className="max-md:order-3 max-w-xl text-sm leading-relaxed text-stone-300">
             Biến toàn bộ slide bài giảng, đề cương, lịch học và nhật ký giải đề thành một{" "}
             <strong className="text-stone-100">bộ não thứ hai</strong> hiểu bối cảnh học tập của bạn, tự ưu tiên môn
             cần học trước và theo dõi sự tiến bộ qua từng cột mốc.
           </p>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 max-md:order-5 sm:grid-cols-3">
             <div className="glass-panel glass-panel-hover rounded-2xl p-3.5">
               <Calendar className="h-4 w-4 text-[#e6c87a]" />
               <div className="mt-2 text-xs font-bold text-stone-100">Lịch Chủ động</div>
@@ -138,7 +138,7 @@ export function AuthLandingView() {
             </div>
           </div>
 
-          <div className="flex items-center gap-4 pt-1 text-xs text-stone-400">
+          <div className="flex items-center gap-4 pt-1 text-xs text-stone-400 max-md:order-6">
             <span className="flex items-center gap-1.5">
               <BookMarked className="h-4 w-4 text-[#e6c87a]" /> Nhật ký cá nhân giúp AI hiểu sâu bạn hơn
             </span>
@@ -146,7 +146,7 @@ export function AuthLandingView() {
         </div>
 
         {/* Right: Frosted Glass Login / Initial Registration Card */}
-        <div className="max-md:order-first lg:col-span-6">
+        <div className="max-md:order-4 lg:col-span-6">
           <div className="glass-panel rounded-[28px] p-6 shadow-2xl sm:p-7">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
