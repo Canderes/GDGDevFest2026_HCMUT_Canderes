@@ -69,7 +69,7 @@ export function TopStatusBar({ onMenuClick, menuOpen = false }: TopStatusBarProp
             aria-label="Mở menu chức năng"
             aria-expanded={menuOpen}
             aria-controls="app-nav-drawer"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl text-stone-200 transition hover:bg-white/10"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl text-stone-200 transition hover:bg-white/10 md:hidden"
           >
             <Menu className="h-5 w-5" />
           </button>
@@ -119,7 +119,7 @@ export function TopStatusBar({ onMenuClick, menuOpen = false }: TopStatusBarProp
 
         {/* LeetCode-style Streak Mini Calendar Popover */}
         {streakOpen && (
-          <div className="glass-panel absolute right-0 top-13 z-50 mt-2 w-72 max-w-[calc(100vw-1.5rem)] rounded-3xl p-4 shadow-2xl sm:right-24">
+          <div className="glass-panel absolute right-0 top-13 z-50 mt-2 max-md:top-full w-72 max-w-[calc(100vw-1.5rem)] rounded-3xl p-4 shadow-2xl sm:right-24">
             <div className="flex items-center justify-between">
               <div>
                 <div className="text-[11px] text-stone-400">Chuỗi học liên tục</div>
@@ -194,7 +194,7 @@ export function TopStatusBar({ onMenuClick, menuOpen = false }: TopStatusBarProp
 
         {/* User Dropdown */}
         {userMenuOpen && (
-          <div className="glass-panel absolute right-0 top-13 z-50 mt-2 w-52 overflow-hidden rounded-2xl p-1.5 shadow-2xl">
+          <div className="glass-panel absolute right-0 top-13 z-50 mt-2 max-md:top-full w-52 overflow-hidden rounded-2xl p-1.5 shadow-2xl">
             <button
               onClick={() => {
                 setUserMenuOpen(false);

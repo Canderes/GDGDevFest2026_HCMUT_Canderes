@@ -6,6 +6,9 @@ import { WorkspaceProvider, useWorkspace } from "@/store/workspace-store";
 import { AuthLandingView } from "@/components/modules/auth/AuthLandingView";
 import { TopStatusBar } from "@/components/layout/TopStatusBar";
 import { NavDrawer } from "@/components/layout/NavDrawer";
+import { RightFeatureDock } from "@/components/layout/RightFeatureDock";
+import { ComingSoonPanel } from "@/components/common/ComingSoonPanel";
+import { useIsMobile } from "@/lib/use-is-mobile";
 import { SecondBrainDashboard } from "@/components/modules/dashboard/SecondBrainDashboard";
 import { CalendarPlanView } from "@/components/modules/planning/CalendarPlanView";
 import { StudyWorkspaceView } from "@/components/modules/workspace/StudyWorkspaceView";
@@ -19,6 +22,7 @@ import { AgentChatPanel } from "@/components/modules/chat/AgentChatPanel";
 function MainWorkspaceShell() {
   const { isAuthenticated, activeTab, activeWorkspaceTaskId, toastMessage } = useWorkspace();
   const [menuOpen, setMenuOpen] = useState(false);
+  const isMobile = useIsMobile();
   const closeMenu = useCallback(() => setMenuOpen(false), []);
 
   if (!isAuthenticated) {
@@ -36,12 +40,19 @@ function MainWorkspaceShell() {
         {activeTab === "plans" && <CalendarPlanView />}
         {activeTab === "workspace" && <StudyWorkspaceView />}
         {activeTab === "exam-studio" && <ExamStudioView />}
-        {activeTab === "database" && <KnowledgeGraphCanvas />}
+        {activeTab === "database" &&
+          (isMobile ? (
+            <ComingSoonPanel title="Tài liệu & Bản đồ tri thức" />
+          ) : (
+            <KnowledgeGraphCanvas />
+          ))}
         {activeTab === "daily-review" && <FlashcardDeckView />}
         {activeTab === "qna" && <QnaChatbotView />}
         {activeTab === "config" && <ProfileConfigView />}
       </main>
 
+      {/* Desktop: original right-side dock | Mobile: hamburger drawer */}
+      <RightFeatureDock />
       <NavDrawer open={menuOpen} onClose={closeMenu} />
 
       {showFloatingAgentOrb && <AgentChatPanel />}

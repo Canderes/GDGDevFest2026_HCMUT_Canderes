@@ -54,6 +54,8 @@ export function StudyWorkspaceView() {
   } = useWorkspace();
 
   const [courseFilter, setCourseFilter] = useState<string>("ALL");
+  // Mobile only: lesson AI chat collapses into a floating icon button
+  const [mobileLessonChatOpen, setMobileLessonChatOpen] = useState(false);
   const [customGoal, setCustomGoal] = useState("");
 
   const activeTask = useMemo(
@@ -166,7 +168,7 @@ export function StudyWorkspaceView() {
       courseFilter === "ALL" ? allSchedules : allSchedules.filter((s) => s.courseId === courseFilter);
 
     return (
-      <div className="mx-auto flex h-full max-w-4xl flex-col overflow-y-auto px-3 sm:px-6 pb-16 pt-8">
+      <div className="mx-auto flex h-full max-w-4xl flex-col overflow-y-auto px-3 sm:px-6 pb-16 pt-8 md:pr-20">
         <div className="text-center">
           <div className="inline-flex items-center gap-1.5 rounded-full border border-[#e6c87a]/30 bg-[#e6c87a]/10 px-3.5 py-1 text-xs font-semibold text-[#f4dfa1]">
             <Sparkles className="h-3.5 w-3.5" />
@@ -298,7 +300,7 @@ export function StudyWorkspaceView() {
   };
 
   return (
-    <div className="mx-auto flex h-full max-w-[1440px] flex-col gap-3 px-3 sm:px-5 pb-5 pt-1">
+    <div className="mx-auto flex h-full max-w-[1440px] flex-col gap-3 px-3 sm:px-5 pb-5 pt-1 md:pr-20">
       {/* Compact Workspace Breadcrumb */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
@@ -320,7 +322,7 @@ export function StudyWorkspaceView() {
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-12">
         {/* LEFT COLUMN (4 cols): Top = Compact Pomodoro | Bottom = Lesson AI Agent Chat */}
         <div className="flex min-h-0 flex-col gap-3.5 lg:col-span-4">
-          <div className="glass-panel shrink-0 rounded-3xl p-4">
+          <div className="glass-panel hidden shrink-0 rounded-3xl p-4 md:block">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-stone-200">
                 <Timer className="h-4 w-4 text-[#e6c87a]" />
@@ -380,15 +382,35 @@ export function StudyWorkspaceView() {
           </div>
 
           {/* Bottom-Left: Contextual AI Agent Chat */}
-          <div className="glass-panel flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl">
+          <button
+            type="button"
+            onClick={() => setMobileLessonChatOpen(true)}
+            aria-label="Hỏi AI về bài giảng này"
+            className="fixed bottom-32 right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full border border-[#e6c87a]/50 bg-gradient-to-br from-[#1d2b20] to-[#0b100c] text-[#e6c87a] shadow-[0_12px_36px_rgba(0,0,0,0.65)] md:hidden"
+          >
+            <Bot className="h-6 w-6" />
+          </button>
+          <div
+            className={`glass-panel min-h-0 flex-1 flex-col overflow-hidden rounded-3xl md:static md:z-auto md:flex ${
+              mobileLessonChatOpen ? "fixed inset-x-2 bottom-2 top-16 z-50 flex" : "hidden"
+            }`}
+          >
             <div className="flex items-center gap-2 border-b border-white/10 px-4 py-3">
               <div className="flex h-7 w-7 items-center justify-center rounded-full bg-[#e6c87a]/20 text-[#e6c87a]">
                 <Bot className="h-3.5 w-3.5" />
               </div>
-              <div>
+              <div className="min-w-0 flex-1">
                 <div className="text-xs font-bold text-stone-100">Hỏi AI về bài giảng này</div>
                 <div className="text-[10px] text-stone-400">Giải đáp trực tiếp không rời khỏi mạch học</div>
               </div>
+              <button
+                type="button"
+                onClick={() => setMobileLessonChatOpen(false)}
+                aria-label="Đóng hỏi AI"
+                className="flex h-9 w-9 items-center justify-center rounded-full text-stone-300 hover:bg-white/10 md:hidden"
+              >
+                <X className="h-4 w-4" />
+              </button>
             </div>
 
             <div className="flex-1 space-y-3 overflow-y-auto p-3.5">

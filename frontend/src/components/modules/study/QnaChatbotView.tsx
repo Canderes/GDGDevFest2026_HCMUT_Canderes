@@ -19,6 +19,7 @@ import { SocraticSnapResult } from "@/contracts/api";
 import { formatApiErrorMessage, studyApi } from "@/services/api-client";
 import { resizeImageForUpload } from "@/lib/image-resizer";
 import { useWorkspace } from "@/store/workspace-store";
+import { useIsMobile } from "@/lib/use-is-mobile";
 import { SelfHealingMermaid } from "@/components/modules/chat/SelfHealingMermaid";
 
 interface QnaMessage {
@@ -54,6 +55,7 @@ const STARTER_CARDS = [
  * supporting photo uploads, code checks (Python-verified 3-tier Socratic hints), RAG citations & Mermaid diagrams.
  */
 export function QnaChatbotView() {
+  const isMobile = useIsMobile();
   const { activeCourseId, profile, updateNodeMastery, showToast } = useWorkspace();
   const [messages, setMessages] = useState<QnaMessage[]>([]);
   const [input, setInput] = useState("");
@@ -164,7 +166,7 @@ export function QnaChatbotView() {
   };
 
   return (
-    <div className="mx-auto flex h-full max-w-4xl flex-col px-3 sm:px-5 pb-5 pt-2">
+    <div className="mx-auto flex h-full max-w-4xl flex-col px-3 sm:px-5 pb-5 pt-2 md:pr-20">
       {/* Main Conversation Stream or Clean Gemini-style Welcome Screen */}
       <div className="flex-1 overflow-y-auto py-4">
         {messages.length === 0 ? (
@@ -370,7 +372,7 @@ export function QnaChatbotView() {
                 void sendPrompt(input);
               }
             }}
-            placeholder="Nhập câu hỏi, dán code hoặc đính kèm ảnh chụp bài làm..."
+            placeholder={isMobile ? "Hỏi AI về bài học..." : "Nhập câu hỏi, dán code hoặc đính kèm ảnh chụp bài làm..."}
             className="max-h-32 flex-1 resize-none bg-transparent py-2.5 text-sm text-stone-100 placeholder:text-stone-400 focus:outline-none"
           />
 

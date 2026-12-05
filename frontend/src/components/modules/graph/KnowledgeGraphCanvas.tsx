@@ -628,7 +628,7 @@ function DatabaseGraphInner() {
           <Background gap={26} size={1} color="rgba(255,255,255,0.08)" />
           <Controls className="!bottom-5 !left-[370px] !overflow-hidden !rounded-2xl !border !border-white/10 !shadow-xl" />
           <MiniMap
-            className="!bottom-5 !right-3 sm:!right-5 !rounded-2xl !border !border-white/10 !bg-[#0d140f]/85 !backdrop-blur-md"
+            className="!bottom-5 !right-3 sm:!right-5 md:!right-20 !rounded-2xl !border !border-white/10 !bg-[#0d140f]/85 !backdrop-blur-md"
             maskColor="rgba(0,0,0,0.45)"
             nodeColor={(n) => {
               const color = (n.data as ConceptFlowNode["data"])?.concept?.heatmapColor;
@@ -641,7 +641,7 @@ function DatabaseGraphInner() {
 
         {/* RIGHT NODE DETAIL DRAWER */}
         {selectedConcept && (
-          <div className="glass-panel absolute bottom-3 left-2 right-2 top-14 z-20 flex flex-col sm:bottom-20 sm:left-auto sm:right-5 sm:w-80 overflow-hidden rounded-3xl shadow-2xl">
+          <div className="glass-panel absolute bottom-3 left-2 right-2 top-14 z-20 flex flex-col sm:bottom-20 sm:left-auto sm:right-5 sm:w-80 md:right-20 overflow-hidden rounded-3xl shadow-2xl">
             <div className="flex items-start justify-between border-b border-white/10 p-4">
               <div>
                 <div className="text-[10px] font-semibold uppercase tracking-wider text-stone-400">

@@ -37,7 +37,7 @@ export function RightFeatureDock() {
   return (
     <aside
       aria-label="Thanh công cụ tính năng"
-      className="fixed right-4 top-1/2 z-30 flex -translate-y-1/2 flex-col items-center gap-1.5 rounded-full glass-pill p-2 shadow-2xl"
+      className="fixed right-4 top-1/2 z-30 hidden -translate-y-1/2 flex-col md:flex items-center gap-1.5 rounded-full glass-pill p-2 shadow-2xl"
     >
       {DOCK_ITEMS.map((item) => {
         const Icon = item.icon;

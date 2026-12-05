@@ -489,7 +489,7 @@ export function ExamStudioView() {
     const right = runningExam.questions.filter((q) => answers[q.id] === q.correctIndex).length;
 
     return (
-      <div className="mx-auto h-full max-w-[1380px] overflow-y-auto px-3 sm:px-6 pb-16 pt-2">
+      <div className="mx-auto h-full max-w-[1380px] overflow-y-auto px-3 sm:px-6 pb-16 pt-2 md:pr-20">
         <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
           {/* LEFT (8 cols): Exam Header + Scrollable Questions */}
           <div className="space-y-4 lg:col-span-8">
@@ -729,7 +729,7 @@ export function ExamStudioView() {
 
   // --- VIEW 1: SET ĐỀ THI STUDIO ---
   return (
-    <div className="mx-auto h-full max-w-[1380px] overflow-y-auto px-3 sm:px-6 pb-16 pt-2">
+    <div className="mx-auto h-full max-w-[1380px] overflow-y-auto px-3 sm:px-6 pb-16 pt-2 md:pr-20">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-stone-100">Set Đề Thi Thông Minh (AI Exam Studio)</h1>
@@ -862,7 +862,7 @@ export function ExamStudioView() {
         </div>
 
         {/* RIGHT (7 cols): Categorized Exam Sets */}
-        <div className="lg:col-span-7">
+        <div className="max-md:contents lg:col-span-7">
           <div className="glass-panel rounded-3xl p-5">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-4">
               <div className="flex items-center gap-2">
@@ -897,7 +897,7 @@ export function ExamStudioView() {
                   onClick={() => setPreviewExam(item)}
                   className="cursor-pointer rounded-2xl border border-white/10 bg-black/25 p-4 transition hover:border-[#e6c87a]/45 hover:bg-white/[0.05]"
                 >
-                  <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-start md:justify-between">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${DIFFICULTY_META[item.difficulty].badge}`}>
@@ -924,7 +924,7 @@ export function ExamStudioView() {
                       </div>
                     </div>
 
-                    <div className="flex shrink-0 flex-col items-end gap-2">
+                    <div className="flex shrink-0 flex-row-reverse items-center justify-between gap-2 md:flex-col md:items-end">
                       {item.lastScore !== null && (
                         <span className="rounded-xl bg-emerald-500/15 px-2.5 py-1 font-mono text-xs font-bold text-emerald-300">
                           Gần nhất: {item.lastScore}%
@@ -949,7 +949,7 @@ export function ExamStudioView() {
           </div>
 
           {/* EXAM PROGRESS & REFLECTION JOURNAL (Tracks score trend & improvement per subject) */}
-          <div className="glass-panel mt-5 rounded-3xl p-5">
+          <div className="glass-panel mt-5 rounded-3xl p-5 max-md:order-first max-md:mt-0">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
               <div className="flex items-center gap-2">
                 <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-300">

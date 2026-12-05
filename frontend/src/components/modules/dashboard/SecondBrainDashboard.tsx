@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useIsMobile } from "@/lib/use-is-mobile";
 import {
   ArrowRight,
   Calendar as CalendarIcon,
@@ -14,6 +15,7 @@ import {
   Sparkles,
   Trash2,
   X,
+  ChevronDown,
 } from "lucide-react";
 import { CalendarEvent, CalendarEventType } from "@/contracts/api";
 import { useWorkspace } from "@/store/workspace-store";
@@ -54,6 +56,14 @@ function CircularProgressRing({
     </div>
   );
 }
+
+const EVENT_DOT_STYLE: Record<CalendarEventType, string> = {
+  exam: "bg-rose-400",
+  deadline: "bg-orange-400",
+  lab: "bg-sky-400",
+  study: "bg-[#e6c87a]",
+  personal: "bg-purple-400",
+};
 
 const EVENT_BADGE_STYLE: Record<CalendarEventType, string> = {
   exam: "bg-rose-500/25 text-rose-200 border-rose-400/40",
@@ -100,6 +110,31 @@ export function SecondBrainDashboard() {
   } = useWorkspace();
 
   const [selectedDay, setSelectedDay] = useState<number>(6);
+  const isMobile = useIsMobile();
+  // Upcoming list: events grouped per day; extra same-day events shown on click (touch) or hover (desktop)
+  const [expandedDates, setExpandedDates] = useState<Set<string>>(new Set());
+  const [highlightDate, setHighlightDate] = useState<string | null>(null);
+  const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (highlightTimer.current) clearTimeout(highlightTimer.current);
+  }, []);
+  const toggleDateGroup = (date: string) =>
+    setExpandedDates((prev) => {
+      const next = new Set(prev);
+      if (next.has(date)) next.delete(date);
+      else next.add(date);
+      return next;
+    });
+  /** Mobile: tapping a calendar day scrolls to that day's events below and pulses them. */
+  const focusDayInList = (date: string) => {
+    const el = document.getElementById(`upcoming-${date}`);
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    setExpandedDates((prev) => new Set(prev).add(date));
+    setHighlightDate(date);
+    if (highlightTimer.current) clearTimeout(highlightTimer.current);
+    highlightTimer.current = setTimeout(() => setHighlightDate(null), 2600);
+  };
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
@@ -226,6 +261,18 @@ export function SecondBrainDashboard() {
     return map;
   }, [allEvents]);
 
+  const eventGroups = useMemo(() => {
+    const groups: Array<{ date: string; events: DisplayCalendarEvent[] }> = [];
+    for (const ev of allEvents) {
+      const last = groups[groups.length - 1];
+      if (last && last.date === ev.date) last.events.push(ev);
+      else groups.push({ date: ev.date, events: [ev] });
+    }
+    // nearest plan of the day first (by start time)
+    for (const g of groups) g.events.sort((a, b) => (a.startTimeRaw ?? a.time).localeCompare(b.startTimeRaw ?? b.time));
+    return groups;
+  }, [allEvents]);
+
   const calendarCells = useMemo(() => {
     const cells: Array<number | null> = [null];
     for (let d = 1; d <= 31; d++) cells.push(d);
@@ -253,8 +300,91 @@ export function SecondBrainDashboard() {
 
   const donePlans = allSchedules.filter((s) => s.status === "DONE").length;
 
+  const renderEventRow = (
+    ev: DisplayCalendarEvent,
+    { nested, sameDayCount, expanded }: { nested: boolean; sameDayCount: number; expanded: boolean }
+  ) => (
+                <div
+                  key={ev.id}
+                  className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 transition hover:border-white/20 ${
+                    nested ? "border-white/5 bg-black/15" : "border-white/10 bg-black/25"
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <div
+                      className={`w-16 shrink-0 rounded-xl py-1.5 text-center font-mono text-xs font-bold ${
+                        nested ? "text-transparent" : "bg-white/5 text-stone-200"
+                      }`}
+                    >
+                      {ev.date.slice(8)}/{ev.date.slice(5, 7)}
+                      {!nested && sameDayCount > 1 && (
+                        <div className="mt-0.5 font-sans text-[9px] font-semibold text-[#e6c87a]">{sameDayCount} lịch</div>
+                      )}
+                    </div>
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className={`rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-bold ${EVENT_BADGE_STYLE[ev.type]}`}>
+                          {ev.courseCode}
+                        </span>
+                        <span className="text-xs font-semibold text-stone-100">{ev.title}</span>
+                        {ev.syncStatus === "synced" && (
+                          <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[9px] font-semibold text-emerald-300">
+                            Google Calendar
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-0.5 flex items-center gap-2 text-[11px] text-stone-400">
+                        <span className="flex items-center gap-1">
+                          <Clock className="h-3 w-3" /> {ev.time}
+                        </span>
+                        {ev.description && <span className="truncate text-stone-500">• {ev.description}</span>}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    {!nested && sameDayCount > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => toggleDateGroup(ev.date)}
+                        aria-expanded={expanded}
+                        className="inline-flex items-center gap-1 rounded-full border border-[#e6c87a]/30 bg-[#e6c87a]/10 px-2.5 py-1 text-[10px] font-semibold text-[#f4dfa1] transition hover:bg-[#e6c87a]/20"
+                      >
+                        +{sameDayCount - 1} cùng ngày
+                        <ChevronDown className={`h-3 w-3 transition-transform ${expanded ? "rotate-180" : ""}`} />
+                      </button>
+                    )}
+                    {ev.type === "exam" && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/20 px-2.5 py-1 text-[10px] font-bold text-rose-200">
+                        <Flame className="h-3 w-3" /> Kỳ thi quan trọng
+                      </span>
+                    )}
+                    {ev.deletable && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(ev)}
+                          title="Chỉnh sửa sự kiện"
+                          className="rounded-lg p-1.5 text-stone-500 transition hover:bg-[#e6c87a]/15 hover:text-[#e6c87a]"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteCalendarEvent(ev.id)}
+                          title="Xóa sự kiện"
+                          className="rounded-lg p-1.5 text-stone-500 transition hover:bg-rose-500/15 hover:text-rose-300"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+  );
+
   return (
-    <div className="mx-auto h-full max-w-[1380px] overflow-y-auto px-3 sm:px-6 pb-16 pt-2">
+    <div className="mx-auto h-full max-w-[1380px] overflow-y-auto px-3 sm:px-6 pb-16 pt-2 md:pr-20">
       {/* Centered Greeting Banner */}
       <div className="mb-6 text-center">
         <div className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1 text-[11px] font-medium text-[#e6c87a]">
@@ -359,7 +489,10 @@ export function SecondBrainDashboard() {
                 return (
                   <button
                     key={day}
-                    onClick={() => setSelectedDay(day)}
+                    onClick={() => {
+                      setSelectedDay(day);
+                      if (isMobile && dayEvents.length > 0) focusDayInList(dayEvents[0].date);
+                    }}
                     onDoubleClick={() => openCreateModalForDay(day)}
                     title="Bấm để chọn ngày, nhấp đúp để thêm sự kiện nhanh"
                     className={`flex min-h-[76px] flex-col items-start rounded-2xl border p-2 text-left transition ${
@@ -387,7 +520,14 @@ export function SecondBrainDashboard() {
                       )}
                     </div>
 
-                    <div className="mt-1.5 w-full space-y-1">
+                    {dayEvents.length > 0 && (
+                      <div className="mt-auto flex w-full flex-wrap gap-1 pt-1.5 md:hidden" aria-hidden="true">
+                        {dayEvents.slice(0, 4).map((ev) => (
+                          <span key={ev.id} className={`h-1.5 w-1.5 rounded-full ${EVENT_DOT_STYLE[ev.type]}`} />
+                        ))}
+                      </div>
+                    )}
+                    <div className="mt-1.5 hidden w-full space-y-1 md:block">
                       {dayEvents.slice(0, 2).map((ev) => (
                         <div
                           key={ev.id}
@@ -422,65 +562,26 @@ export function SecondBrainDashboard() {
             </div>
 
             <div className="mt-4 space-y-2.5">
-              {allEvents.map((ev) => (
-                <div
-                  key={ev.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-black/25 px-4 py-3 transition hover:border-white/20"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-16 shrink-0 rounded-xl bg-white/5 py-1.5 text-center font-mono text-xs font-bold text-stone-200">
-                      {ev.date.slice(8)}/{ev.date.slice(5, 7)}
-                    </div>
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className={`rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-bold ${EVENT_BADGE_STYLE[ev.type]}`}>
-                          {ev.courseCode}
-                        </span>
-                        <span className="text-xs font-semibold text-stone-100">{ev.title}</span>
-                        {ev.syncStatus === "synced" && (
-                          <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[9px] font-semibold text-emerald-300">
-                            Google Calendar
-                          </span>
-                        )}
+              {eventGroups.map(({ date, events }) => {
+                const expanded = expandedDates.has(date);
+                const [first, ...rest] = events;
+                return (
+                  <div
+                    key={date}
+                    id={`upcoming-${date}`}
+                    className={`group/day scroll-mt-24 space-y-1.5 rounded-2xl transition-shadow duration-500 ${
+                      highlightDate === date ? "ring-2 ring-[#e6c87a] ring-offset-2 ring-offset-[#0d140f] animate-pulse" : ""
+                    }`}
+                  >
+                    {renderEventRow(first, { nested: false, sameDayCount: events.length, expanded })}
+                    {rest.length > 0 && (
+                      <div className={`space-y-1.5 ${expanded ? "block" : "hidden md:group-hover/day:block"}`}>
+                        {rest.map((ev) => renderEventRow(ev, { nested: true, sameDayCount: events.length, expanded }))}
                       </div>
-                      <div className="mt-0.5 flex items-center gap-2 text-[11px] text-stone-400">
-                        <span className="flex items-center gap-1">
-                          <Clock className="h-3 w-3" /> {ev.time}
-                        </span>
-                        {ev.description && <span className="truncate text-stone-500">• {ev.description}</span>}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    {ev.type === "exam" && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/20 px-2.5 py-1 text-[10px] font-bold text-rose-200">
-                        <Flame className="h-3 w-3" /> Kỳ thi quan trọng
-                      </span>
-                    )}
-                    {ev.deletable && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(ev)}
-                          title="Chỉnh sửa sự kiện"
-                          className="rounded-lg p-1.5 text-stone-500 transition hover:bg-[#e6c87a]/15 hover:text-[#e6c87a]"
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => deleteCalendarEvent(ev.id)}
-                          title="Xóa sự kiện"
-                          className="rounded-lg p-1.5 text-stone-500 transition hover:bg-rose-500/15 hover:text-rose-300"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </>
                     )}
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>
