@@ -161,7 +161,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [courses, setCourses] = useState<Course[]>([]);
-  const [activeCourseId, setActiveCourseId] = useState<string>("co2003");
+  const [activeCourseId, setActiveCourseId] = useState<string>(isMockMode ? "co2003" : "");
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("dashboard");
   const [activeWorkspaceTaskId, setActiveWorkspaceTaskId] = useState<string | null>(null);
   const [isAgentOpen, setIsAgentOpen] = useState<boolean>(false);
@@ -301,7 +301,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   }, [shouldPollIngestion, activeCourseId]);
 
   const login = (email?: string) => {
-    const targetEmail = email ?? profile?.email ?? "student@hcmut.edu.vn";
+    const targetEmail = email ?? profile?.email ?? "sinh.vien@hcmut.edu.vn";
     if (email && profile) {
       setProfile({ ...profile, email });
     }

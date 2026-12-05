@@ -69,7 +69,7 @@ from core.schemas import (
     UserSummarySchema,
 )
 from core.vertex_gateway import VertexGateway
-from db.models import CalendarEvent, Course, LearningJournal, TokenUsageLog, User, UserProfile
+from db.models import CalendarEvent, Course, ExamDnaReport, LearningJournal, TokenUsageLog, User, UserProfile
 from db.session import check_db_and_pgvector, get_session_factory
 
 logger = logging.getLogger("canderes.main")
@@ -709,6 +709,42 @@ def build_core_router(loaded_modules: list[str]) -> APIRouter:
                 for r in rows
             ],
         )
+
+    @router.get("/courses/{course_id}/exam-dna")
+    async def get_course_exam_dna(
+        course_id: UUID,
+        user_id: UUID = Depends(get_current_user_id),
+        session: AsyncSession = Depends(get_db),
+    ) -> dict:
+        course = await session.get(Course, course_id)
+        if course is None or course.user_id != user_id:
+            raise AppError(code="NOT_FOUND", message="Không tìm thấy môn học.", status_code=404)
+        report = (
+            await session.execute(select(ExamDnaReport).where(ExamDnaReport.course_id == course_id))
+        ).scalar_one_or_none()
+        if report is None:
+            return {
+                "courseId": str(course_id),
+                "analyzedExamsCount": 0,
+                "updatedAt": datetime.now(timezone.utc).isoformat(),
+                "chapterWeights": [],
+                "bloomDistribution": {"remember": 25, "understand": 40, "apply": 25, "analyze": 10},
+                "strategicAdvice": "Hãy tải thêm đề thi các kỳ trước để AI phân tích trọng tâm ra đề.",
+            }
+        summary = report.summary_json or {}
+        return {
+            "courseId": str(course_id),
+            "analyzedExamsCount": report.analyzed_exams_count,
+            "updatedAt": (report.updated_at or datetime.now(timezone.utc)).isoformat(),
+            "chapterWeights": summary.get("chapterWeights", []),
+            "bloomDistribution": summary.get(
+                "bloomDistribution", {"remember": 20, "understand": 40, "apply": 30, "analyze": 10}
+            ),
+            "strategicAdvice": summary.get(
+                "strategicAdvice",
+                "Ưu tiên ôn các chương có trọng số thi cao nhất kết hợp làm đề thử để kéo điểm nhanh.",
+            ),
+        }
 
     return router
 

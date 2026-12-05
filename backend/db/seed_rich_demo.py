@@ -487,27 +487,68 @@ async def upsert_exam_dna_reports(session: AsyncSession) -> None:
             COURSE_DSA_ID,
             2,
             {
-                "hotspots": [
-                    {"conceptKey": "avl_rotations", "label": "Cây AVL & 4 Phép quay cân bằng", "weight": 0.41, "frequency": "2/2 đề"},
-                    {"conceptKey": "dijkstra_shortest_path", "label": "Đường đi ngắn nhất Dijkstra", "weight": 0.38, "frequency": "2/2 đề"},
-                    {"conceptKey": "graph_bfs_dfs", "label": "Duyệt Đồ thị BFS / DFS & TopoSort", "weight": 0.34, "frequency": "2/2 đề"},
-                    {"conceptKey": "sorting_quicksort_mergesort", "label": "QuickSort, MergeSort & HeapSort", "weight": 0.31, "frequency": "1/2 đề"},
+                "chapterWeights": [
+                    {
+                        "chapter": "Chương 5: Cây cân bằng (AVL & B-Tree)",
+                        "weightPercent": 34,
+                        "questionTypes": ["Vẽ cây sau phép quay LR/RL", "Tính hệ số cân bằng BF"],
+                        "topConceptKeys": ["avl_rotations", "btree_indexing"],
+                    },
+                    {
+                        "chapter": "Chương 7: Đồ thị & Đường đi ngắn nhất",
+                        "weightPercent": 32,
+                        "questionTypes": ["Chạy tay bảng Dijkstra", "Chọn cạnh MST Prim/Kruskal"],
+                        "topConceptKeys": ["dijkstra_shortest_path", "graph_bfs_dfs", "mst_prim_kruskal"],
+                    },
+                    {
+                        "chapter": "Chương 3 & 6: Sắp xếp, Heap & Bảng băm",
+                        "weightPercent": 22,
+                        "questionTypes": ["So sánh độ phức tạp", "Xử lý đụng độ Linear/Quadratic Probing"],
+                        "topConceptKeys": ["sorting_quicksort_mergesort", "binary_heap", "hash_table_collisions"],
+                    },
+                    {
+                        "chapter": "Chương 1 & 4: Big-O & BST cơ bản",
+                        "weightPercent": 12,
+                        "questionTypes": ["Đánh giá Big-O", "Duyệt Inorder/Postorder BST"],
+                        "topConceptKeys": ["big_o_complexity", "bst_fundamentals"],
+                    },
                 ],
-                "bloomDistribution": {"Remember": 20, "Understand": 45, "Apply": 35},
-                "sources": ["CO2003_De_Thi_GK_HK251.pdf", "CO2003_De_Thi_CK_HK242.pdf"],
+                "bloomDistribution": {"remember": 18, "understand": 37, "apply": 32, "analyze": 13},
+                "strategicAdvice": (
+                    "Đề thi CO2003 (HK251 & HK242) tập trung tới 66% điểm vào Cây AVL (4 phép quay) và Đồ thị "
+                    "(Dijkstra, BFS/DFS). Bạn đang yếu ở AVL (34%) và Dijkstra (29%) — hãy ưu tiên ôn 2 node đỏ này trước kỳ thi Giữa kỳ."
+                ),
             },
         ),
         (
             COURSE_CALC_ID,
             1,
             {
-                "hotspots": [
-                    {"conceptKey": "improper_integrals", "label": "Tích phân suy rộng loại 1 & 2", "weight": 0.42, "frequency": "1/1 đề"},
-                    {"conceptKey": "ode_first_order", "label": "Phương trình vi phân cấp 1", "weight": 0.36, "frequency": "1/1 đề"},
-                    {"conceptKey": "derivatives_taylor", "label": "Đạo hàm, L'Hôpital & Khai triển Taylor", "weight": 0.33, "frequency": "1/1 đề"},
+                "chapterWeights": [
+                    {
+                        "chapter": "Chương 3: Tích phân suy rộng & Ứng dụng",
+                        "weightPercent": 42,
+                        "questionTypes": ["Xét hội tụ tiêu chuẩn so sánh", "Tính diện tích/thể tích"],
+                        "topConceptKeys": ["improper_integrals", "definite_integrals"],
+                    },
+                    {
+                        "chapter": "Chương 5: Phương trình vi phân cấp 1",
+                        "weightPercent": 31,
+                        "questionTypes": ["PTVP tuyến tính cấp 1", "PTVP tách biến & Bernoulli"],
+                        "topConceptKeys": ["ode_first_order"],
+                    },
+                    {
+                        "chapter": "Chương 1 & 2: Giới hạn, L'Hôpital & Taylor",
+                        "weightPercent": 27,
+                        "questionTypes": ["Khai triển Maclaurin", "Khử dạng vô định"],
+                        "topConceptKeys": ["derivatives_taylor", "limits_continuity"],
+                    },
                 ],
-                "bloomDistribution": {"Remember": 15, "Understand": 40, "Apply": 45},
-                "sources": ["MT1003_De_Thi_GK_HK251.pdf"],
+                "bloomDistribution": {"remember": 15, "understand": 35, "apply": 38, "analyze": 12},
+                "strategicAdvice": (
+                    "Đề Giải tích 1 HCMUT luôn có câu chốt điểm ở Tích phân suy rộng loại 1/2 (42%) và PTVP cấp 1 (31%). "
+                    "Ôn kỹ tiêu chuẩn so sánh giới hạn để ăn chắc 2.0 điểm câu 4."
+                ),
             },
         ),
     ]
