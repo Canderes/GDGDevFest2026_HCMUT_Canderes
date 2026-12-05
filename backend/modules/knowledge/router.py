@@ -7,7 +7,7 @@ from core.contracts import MAX_BATCH_UPLOAD_FILES, BatchRejectedItemDTO, Storage
 from core.dependencies import get_current_user_id, get_db, get_gateway, get_storage_adapter
 from core.schemas import AppError
 from core.vertex_gateway import VertexGateway
-from db.models import Document
+from db.models import Document, ExamDnaReport
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, UploadFile
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,7 +16,7 @@ from .graph import read_graph
 from .ingestion import document_item, require_course, upload_pdf
 from .pdf_validation import UploadRejected, display_filename
 from .pipeline import process_document
-from .schemas import BatchUploadResult, CourseGraphItem, DocumentItem, GraphNodeItem, SearchChunkItem, SearchRequest, UploadDocType
+from .schemas import BatchUploadResult, CourseGraphItem, DocumentItem, ExamDnaItem, GraphNodeItem, SearchChunkItem, SearchRequest, UploadDocType
 from .search import search_course
 
 router = APIRouter(prefix="/courses/{course_id}", tags=["M1 Knowledge"])
@@ -140,3 +140,15 @@ async def course_graph(course_id: UUID, user_id: User, session: Session) -> Cour
             "position": {"x": node.pos_x, "y": node.pos_y},
         }) for node in graph.nodes],
     )
+
+
+@router.get("/exam-dna", response_model=ExamDnaItem)
+async def course_exam_dna(course_id: UUID, user_id: User, session: Session) -> ExamDnaItem:
+    await require_course(session, course_id, user_id)
+    row = await session.scalar(select(ExamDnaReport).where(ExamDnaReport.course_id == course_id))
+    if row is None:
+        return ExamDnaItem(course_id=course_id)
+    return ExamDnaItem.model_validate({
+        **row.summary_json, "course_id": course_id, "analyzed_exams_count": row.analyzed_exams_count,
+        "updated_at": row.updated_at.isoformat(),
+    })

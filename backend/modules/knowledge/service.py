@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .graph import prerequisite_chain, read_graph
+from .schemas import ExamDnaSummary
 from .search import search_course
 
 
@@ -32,8 +33,11 @@ class KnowledgeService(KnowledgeServiceProtocol):
         return await prerequisite_chain(self.session, course_id, concept_node_id, max_depth)
 
     async def get_exam_dna(self, course_id: UUID) -> ExamDnaDTO | None:
-        # Read persisted reports only. The analyzer that populates this table is CP5.
         row = await self.session.scalar(select(ExamDnaReport).where(ExamDnaReport.course_id == course_id))
-        if row is None:
+        if row is None or not row.analyzed_exams_count:
             return None
-        return ExamDnaDTO(course_id=row.course_id, analyzed_exams_count=row.analyzed_exams_count, summary=row.summary_json)
+        summary = ExamDnaSummary.model_validate(row.summary_json)
+        return ExamDnaDTO(
+            course_id=row.course_id, analyzed_exams_count=row.analyzed_exams_count,
+            summary=summary.model_dump(mode="json", by_alias=True),
+        )
