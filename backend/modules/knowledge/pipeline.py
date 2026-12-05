@@ -12,7 +12,7 @@ from core.schemas import AppError
 from core.vertex_gateway import VertexGateway
 from db.models import Course, Document, DocumentChunk
 from db.session import get_session_factory
-from sqlalchemy import delete, null, select, update
+from sqlalchemy import delete, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .exam_dna import analyze_exam_dna
@@ -71,12 +71,13 @@ async def _parse(session: AsyncSession, job: DocumentJob, storage: StorageAdapte
     chunks = await extract_chunks(data, course=job.course_title, filename=job.filename, user_id=job.user_id, gateway=gateway)
     # Replace the parsed chunks and advance together so retry never sees a half-written parse.
     await session.execute(delete(DocumentChunk).where(DocumentChunk.document_id == job.id))
-    session.add_all([
-        DocumentChunk(
-            document_id=job.id, course_id=job.course_id, page_number=chunk.page,
-            section_title=chunk.section, contextual_prefix=chunk.prefix, content=chunk.content,
-            embedding=null(),  # Pending in both PostgreSQL and the SQLite JSON variant.
-        ) for chunk in chunks
+    # Bulk insert only fields we own. PostgreSQL generates content_tsv; the
+    # shared ORM mapping does not mark it as generated. Omitted embedding is SQL NULL.
+    await session.execute(insert(DocumentChunk), [
+        {
+            "document_id": job.id, "course_id": job.course_id, "page_number": chunk.page,
+            "section_title": chunk.section, "contextual_prefix": chunk.prefix, "content": chunk.content,
+        } for chunk in chunks
     ])
     await _set_stage(session, job, "EMBEDDING_CHUNKS")
 

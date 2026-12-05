@@ -3,7 +3,7 @@
 - **Module:** `M1 — Knowledge, RAG & GraphRAG`
 - **Owner:** Member 2 + AI
 - **Nhánh Git:** `feat/m1-cp1-upload` (`0ec5801`, CP1–CP4) đã push để tích hợp; `feat/m1-exam-dna` gồm CP1–CP5, dựa trên `main` tại `eadf583` khi kiểm thử.
-- **Trạng thái hiện tại:** CP1–CP5 đã triển khai, chưa merge. Chưa chạy FastAPI với PostgreSQL Docker hay giao diện thật.
+- **Trạng thái hiện tại:** CP1–CP5 đã triển khai, chưa merge. Đã chạy smoke test với PostgreSQL Docker và UI; Gemini vẫn ở chế độ mock. Bản sửa `content_tsv` nằm trên nhánh CP1–CP5.
 
 ## 1. Đã hoàn thành
 - Đã chốt đặc tả kỹ thuật tại [SPEC.md](./SPEC.md) và hợp đồng DB/API tại [../00-shared-contracts.md](../00-shared-contracts.md).
@@ -13,10 +13,11 @@
 - Kiểm chứng `MOCK_AI=true`: 28 test M0 + M1 chạy với SQLite; SQL PostgreSQL RRF và recursive CTE chạy qua PGlite/pgvector/unaccent trên schema tối thiểu. Đây không phải kiểm chứng Docker, driver asyncpg, Alembic hoặc mô hình thật.
 - [CP5](./DESIGN-CP5.md): Đối chiếu đề PDF với graph, lưu báo cáo theo môn và xuất `GET /exam-dna`; `/graph` trả trọng số/hotspot đã tính. Nếu đề vào trước graph thì phân tích bù khi có slide/đề cương. Không trả đề hay nguồn giả lúc thiếu dữ liệu.
 - Kiểm chứng CP5: `MOCK_AI=true pytest tests/knowledge tests/core` → 33 pass, gồm luồng PDF → M2 Chat trích dẫn file/trang thực của fixture và M2 Exam Studio dùng Exam DNA. Pyright M1 sạch.
+- Smoke test cục bộ trên PostgreSQL 16 + Alembic + FastAPI + Next.js (`NEXT_PUBLIC_USE_MOCK=false`, `MOCK_AI=true`): upload slide AVL và Quiz 1 của MIT 6.006 vào một môn thử riêng, tái hiện lỗi ORM ghi vào cột sinh tự động `content_tsv`. Sau khi đổi sang bulk insert chỉ các trường ghi được, retry cho cả hai file đạt `READY`; PostgreSQL có đủ FTS/embedding cho 13 chunk slide và 21 chunk đề. Tra cứu `AVL` trên UI hiện đúng slide trang 1 và đề trang 5; PDF hỏng trả `422 INVALID_PDF`.
 
 ## 2. Việc cần làm tiếp theo
 1. M2 chọn override `get_knowledge_service` bằng stub trong test cô lập, hoặc ingest PDF fixture trong test tích hợp đòi citation/RAG. Ba ca cũ không còn nhận dữ liệu stub khi M1 được auto-load; xem Checkpoints. Không cần sửa hành vi trả nguồn của M1.
-2. Xác minh upload → xử lý → search/graph/exam-dna trên FastAPI + PostgreSQL + M3. Kiểm tra upload trùng đồng thời trên PostgreSQL và chất lượng đối chiếu với Gemini thật khi nhóm duyệt sử dụng ngân sách.
+2. Chạy lại Exam DNA với Gemini khi nhóm duyệt ngân sách: trên PDF MIT, mock chỉ nhận nhãn câu `Question`/`Câu`/`Q`, không nhận `Problem`, nên UI hiện 0 đề và không có hotspot dù cả hai file đã `READY`. Chưa kiểm tra upload trùng đồng thời trên PostgreSQL.
 
 ## 3. Lưu ý tích hợp cho phiên sau
 - Không sửa trực tiếp các bảng Nhóm C (của M2); chỉ ghi vào `documents`, `document_chunks`, `concept_nodes`, `concept_edges`, `exam_dna_reports`.

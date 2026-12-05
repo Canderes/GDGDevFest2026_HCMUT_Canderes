@@ -15,3 +15,4 @@
 | Ngày | Mã lỗi / Triệu chứng | Nguyên nhân gốc | Cách khắc phục / Phòng ngừa |
 | :--- | :--- | :--- | :--- |
 | 2026-12-05 | 3/30 test M2 fail khi M1 thật được auto-load | Fixture M2 không ingest PDF nhưng kỳ vọng citation/RAG từ stub. | Test M1 tích hợp Chat và Exam Studio pass với PDF đã ingest. Owner M2 bổ sung fixture hoặc override stub đúng lớp test. |
+| 2026-12-05 | PDF `FAILED` ở `PARSING_PAGES` trên PostgreSQL | ORM gửi giá trị cho cột sinh tự động `content_tsv`. | M1 chỉ insert cột ghi được; retry cả hai PDF đạt `READY`, có FTS/embedding và truy vấn từ UI. |
