@@ -79,3 +79,32 @@ class CourseGraphItem(CamelModel):
     course_id: UUID
     nodes: list[GraphNodeItem]
     edges: list[ConceptEdgeDTO]
+
+
+BloomLevel = Literal["remember", "understand", "apply", "analyze"]
+
+
+class BloomDistribution(CamelModel):
+    remember: float = 0
+    understand: float = 0
+    apply: float = 0
+    analyze: float = 0
+
+
+class ChapterWeight(CamelModel):
+    chapter: str
+    weight_percent: float
+    question_types: list[str]
+    top_concept_keys: list[str]
+
+
+class ExamDnaSummary(CamelModel):
+    chapter_weights: list[ChapterWeight] = Field(default_factory=list)
+    bloom_distribution: BloomDistribution = Field(default_factory=BloomDistribution)
+    strategic_advice: str = "Chưa có dữ liệu đề thi được phân tích."
+
+
+class ExamDnaItem(ExamDnaSummary):
+    course_id: UUID
+    analyzed_exams_count: int = 0
+    updated_at: str = ""
