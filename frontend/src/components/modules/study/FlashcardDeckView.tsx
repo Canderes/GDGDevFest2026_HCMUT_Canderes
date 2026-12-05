@@ -74,7 +74,7 @@ export function FlashcardDeckView() {
   };
 
   return (
-    <div className="mx-auto h-full max-w-[1280px] overflow-y-auto px-6 pb-14 pt-2 pr-20">
+    <div className="mx-auto h-full max-w-[1280px] overflow-y-auto px-3 sm:px-6 pb-14 pt-2">
       {/* Header */}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>

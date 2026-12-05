@@ -59,7 +59,7 @@ export function ProfileConfigView() {
   };
 
   return (
-    <div className="mx-auto h-full max-w-5xl overflow-y-auto px-5 pb-16 pt-3 pr-20">
+    <div className="mx-auto h-full max-w-5xl overflow-y-auto px-3 sm:px-5 pb-16 pt-3">
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* LEFT (6 cols): General Context (No rigid style tags!) */}
         <form onSubmit={handleSave} className="glass-panel space-y-5 rounded-3xl p-6 lg:col-span-6">

@@ -166,7 +166,7 @@ export function StudyWorkspaceView() {
       courseFilter === "ALL" ? allSchedules : allSchedules.filter((s) => s.courseId === courseFilter);
 
     return (
-      <div className="mx-auto flex h-full max-w-4xl flex-col overflow-y-auto px-6 pb-16 pt-8 pr-20">
+      <div className="mx-auto flex h-full max-w-4xl flex-col overflow-y-auto px-3 sm:px-6 pb-16 pt-8">
         <div className="text-center">
           <div className="inline-flex items-center gap-1.5 rounded-full border border-[#e6c87a]/30 bg-[#e6c87a]/10 px-3.5 py-1 text-xs font-semibold text-[#f4dfa1]">
             <Sparkles className="h-3.5 w-3.5" />
@@ -298,7 +298,7 @@ export function StudyWorkspaceView() {
   };
 
   return (
-    <div className="mx-auto flex h-full max-w-[1440px] flex-col gap-3 px-5 pb-5 pt-1 pr-20">
+    <div className="mx-auto flex h-full max-w-[1440px] flex-col gap-3 px-3 sm:px-5 pb-5 pt-1">
       {/* Compact Workspace Breadcrumb */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
@@ -435,7 +435,7 @@ export function StudyWorkspaceView() {
 
         {/* RIGHT LARGE COLUMN (8 cols): Unified 3-in-1 AI Lesson (No toggle bar; Quiz pops up cleanly when ready!) */}
         <div className="glass-panel relative flex min-h-0 flex-col overflow-hidden rounded-3xl lg:col-span-8">
-          <div ref={lessonTopRef} className="flex-1 space-y-5 overflow-y-auto p-6 pb-24">
+          <div ref={lessonTopRef} className="flex-1 space-y-5 overflow-y-auto p-4 pb-36 sm:p-6 sm:pb-24">
             {/* Lesson Header */}
             <div className="border-b border-white/10 pb-4">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -518,8 +518,8 @@ export function StudyWorkspaceView() {
           </div>
 
           {/* Sticky Bottom-Right Confirmation Button -> Opens Closed-Book Quiz Modal */}
-          <div className="absolute bottom-0 left-0 right-0 flex items-center justify-between border-t border-white/10 bg-[#0d140f]/95 px-6 py-3.5 backdrop-blur-xl">
-            <div className="flex items-center gap-2 text-xs text-stone-400">
+          <div className="absolute bottom-0 left-0 right-0 flex flex-col gap-2.5 border-t border-white/10 bg-[#0d140f]/95 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-3.5 backdrop-blur-xl">
+            <div className="flex min-w-0 items-center gap-2 text-xs text-stone-400">
               <Lock className="h-3.5 w-3.5 text-[#e6c87a]" />
               <span>Khi xác nhận đã học xong, Quiz 4 câu sẽ bật pop-up che lý thuyết để kiểm tra thực chất.</span>
             </div>
@@ -529,7 +529,7 @@ export function StudyWorkspaceView() {
                 setQuizSubmitted(false);
                 setQuizModalOpen(true);
               }}
-              className="flex shrink-0 items-center gap-2 rounded-2xl bg-[#e6c87a] px-5 py-2.5 text-xs font-bold text-[#131912] shadow-lg transition hover:brightness-110"
+              className="flex shrink-0 items-center justify-center gap-2 rounded-2xl bg-[#e6c87a] px-5 py-2.5 text-xs font-bold text-[#131912] shadow-lg transition hover:brightness-110"
             >
               <span>Đã học xong • Kiểm tra 4 câu</span>
               <ArrowRight className="h-4 w-4" />

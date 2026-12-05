@@ -254,7 +254,7 @@ export function SecondBrainDashboard() {
   const donePlans = allSchedules.filter((s) => s.status === "DONE").length;
 
   return (
-    <div className="mx-auto h-full max-w-[1380px] overflow-y-auto px-6 pb-16 pt-2 pr-20">
+    <div className="mx-auto h-full max-w-[1380px] overflow-y-auto px-3 sm:px-6 pb-16 pt-2">
       {/* Centered Greeting Banner */}
       <div className="mb-6 text-center">
         <div className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1 text-[11px] font-medium text-[#e6c87a]">

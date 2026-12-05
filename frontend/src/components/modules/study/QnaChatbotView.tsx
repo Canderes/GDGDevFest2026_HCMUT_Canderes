@@ -164,7 +164,7 @@ export function QnaChatbotView() {
   };
 
   return (
-    <div className="mx-auto flex h-full max-w-4xl flex-col px-5 pb-5 pt-2 pr-20">
+    <div className="mx-auto flex h-full max-w-4xl flex-col px-3 sm:px-5 pb-5 pt-2">
       {/* Main Conversation Stream or Clean Gemini-style Welcome Screen */}
       <div className="flex-1 overflow-y-auto py-4">
         {messages.length === 0 ? (

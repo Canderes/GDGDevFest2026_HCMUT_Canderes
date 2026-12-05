@@ -240,7 +240,7 @@ export function AgentChatPanel() {
             <span className="relative inline-flex h-3.5 w-3.5 rounded-full bg-[#e6c87a]" />
           </span>
         )}
-        <span className="pointer-events-none absolute right-16 whitespace-nowrap rounded-xl border border-white/15 bg-[#0f1711]/95 px-3 py-1.5 text-xs font-medium text-stone-100 opacity-0 shadow-xl backdrop-blur-md transition group-hover:opacity-100">
+        <span className="pointer-events-none absolute right-16 hidden whitespace-nowrap sm:inline rounded-xl border border-white/15 bg-[#0f1711]/95 px-3 py-1.5 text-xs font-medium text-stone-100 opacity-0 shadow-xl backdrop-blur-md transition group-hover:opacity-100">
           Trò chuyện với Trợ lý AI
         </span>
       </button>
@@ -249,7 +249,7 @@ export function AgentChatPanel() {
 
   // EXPANDED STATE: Floating Frosted Dark-Glass Agent Drawer
   return (
-    <section className="glass-panel fixed bottom-5 right-20 top-20 z-40 flex w-[calc(100vw-6rem)] max-w-[430px] flex-col overflow-hidden rounded-3xl shadow-2xl">
+    <section className="glass-panel fixed inset-x-2 bottom-2 top-16 z-40 flex flex-col overflow-hidden rounded-3xl shadow-2xl sm:inset-x-auto sm:bottom-5 sm:right-5 sm:top-20 sm:w-[calc(100vw-6rem)] sm:max-w-[430px]">
       {/* Header */}
       <div className="flex items-center justify-between border-b border-white/10 px-4 py-3.5">
         <div className="flex items-center gap-2.5">

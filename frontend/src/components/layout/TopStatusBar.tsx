@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { Award, Flame, LogOut, Settings, Sparkles } from "lucide-react";
+import { Award, Flame, LogOut, Menu, Settings, Sparkles } from "lucide-react";
 import { useWorkspace } from "@/store/workspace-store";
 import { CourseSelectorDropdown } from "@/components/common/CourseSelectorDropdown";
 
@@ -13,7 +13,13 @@ const STREAK_HISTORY = [
   2, 3, 2, 3, 3, 2, 3,
 ];
 
-export function TopStatusBar() {
+interface TopStatusBarProps {
+  /** Opens the hamburger navigation drawer (replaces the old right-side dock). */
+  onMenuClick?: () => void;
+  menuOpen?: boolean;
+}
+
+export function TopStatusBar({ onMenuClick, menuOpen = false }: TopStatusBarProps = {}) {
   const {
     profile,
     courses,
@@ -54,9 +60,20 @@ export function TopStatusBar() {
   const showCoursePicker = activeTab === "database" || activeTab === "workspace";
 
   return (
-    <header className="z-30 flex h-16 shrink-0 items-center justify-between gap-4 px-6 pt-2">
-      {/* Left: Brand Name + Contextual Course Switcher (when inside Database / Workspace) */}
-      <div className="flex items-center gap-3">
+    <header className="z-30 flex h-14 shrink-0 items-center justify-between gap-2 px-3 pt-[max(0.5rem,env(safe-area-inset-top))] sm:h-16 sm:gap-4 sm:px-6 sm:pt-2">
+      {/* Left: Hamburger menu + Brand Name + Contextual Course Switcher (when inside Database / Workspace) */}
+      <div className="flex min-w-0 items-center gap-1.5 sm:gap-3">
+        {onMenuClick && (
+          <button
+            onClick={onMenuClick}
+            aria-label="Mở menu chức năng"
+            aria-expanded={menuOpen}
+            aria-controls="app-nav-drawer"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl text-stone-200 transition hover:bg-white/10"
+          >
+            <Menu className="h-5 w-5" />
+          </button>
+        )}
         <button
           onClick={() => setActiveTab("dashboard")}
           className="flex items-center gap-2.5 rounded-2xl px-2 py-1 transition hover:bg-white/5"
@@ -64,7 +81,7 @@ export function TopStatusBar() {
           <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-[#e6c87a] to-[#b59142] text-[#111711] shadow-md">
             <Sparkles className="h-4 w-4" />
           </div>
-          <span className="text-base font-bold tracking-tight text-stone-100">
+          <span className="hidden text-base font-bold tracking-tight text-stone-100 min-[380px]:inline">
             Canderes<span className="text-[#e6c87a]">.</span>
           </span>
         </button>
@@ -102,7 +119,7 @@ export function TopStatusBar() {
 
         {/* LeetCode-style Streak Mini Calendar Popover */}
         {streakOpen && (
-          <div className="glass-panel absolute right-24 top-13 z-50 mt-2 w-72 rounded-3xl p-4 shadow-2xl">
+          <div className="glass-panel absolute right-0 top-13 z-50 mt-2 w-72 max-w-[calc(100vw-1.5rem)] rounded-3xl p-4 shadow-2xl sm:right-24">
             <div className="flex items-center justify-between">
               <div>
                 <div className="text-[11px] text-stone-400">Chuỗi học liên tục</div>

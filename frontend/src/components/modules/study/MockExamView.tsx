@@ -36,7 +36,7 @@ export function MockExamView() {
   };
 
   return (
-    <div className="mx-auto h-full max-w-4xl space-y-5 overflow-y-auto px-5 pb-12 pt-3 pr-20">
+    <div className="mx-auto h-full max-w-4xl space-y-5 overflow-y-auto px-3 sm:px-5 pb-12 pt-3">
       <div className="glass-panel flex flex-wrap items-center justify-between gap-3 rounded-3xl p-5">
         <div>
           <div className="flex items-center gap-2">

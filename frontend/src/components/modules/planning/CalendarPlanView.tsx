@@ -67,7 +67,7 @@ export function CalendarPlanView() {
   const completionPct = totalCount ? Math.round((doneCount / totalCount) * 100) : 0;
 
   return (
-    <div className="mx-auto h-full max-w-[1380px] overflow-y-auto px-6 pb-14 pt-2 pr-20">
+    <div className="mx-auto h-full max-w-[1380px] overflow-y-auto px-3 sm:px-6 pb-14 pt-2">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-stone-100">Lịch &amp; Kế hoạch Học tập</h1>

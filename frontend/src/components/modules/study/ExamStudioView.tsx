@@ -489,7 +489,7 @@ export function ExamStudioView() {
     const right = runningExam.questions.filter((q) => answers[q.id] === q.correctIndex).length;
 
     return (
-      <div className="mx-auto h-full max-w-[1380px] overflow-y-auto px-6 pb-16 pt-2 pr-20">
+      <div className="mx-auto h-full max-w-[1380px] overflow-y-auto px-3 sm:px-6 pb-16 pt-2">
         <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
           {/* LEFT (8 cols): Exam Header + Scrollable Questions */}
           <div className="space-y-4 lg:col-span-8">
@@ -729,7 +729,7 @@ export function ExamStudioView() {
 
   // --- VIEW 1: SET ĐỀ THI STUDIO ---
   return (
-    <div className="mx-auto h-full max-w-[1380px] overflow-y-auto px-6 pb-16 pt-2 pr-20">
+    <div className="mx-auto h-full max-w-[1380px] overflow-y-auto px-3 sm:px-6 pb-16 pt-2">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-stone-100">Set Đề Thi Thông Minh (AI Exam Studio)</h1>
