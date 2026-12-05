@@ -16,3 +16,6 @@
 | :--- | :--- | :--- | :--- |
 | 2026-12-05 | 3/30 test M2 fail khi M1 thật được auto-load | Fixture M2 không ingest PDF nhưng kỳ vọng citation/RAG từ stub. | Test M1 tích hợp Chat và Exam Studio pass với PDF đã ingest. Owner M2 bổ sung fixture hoặc override stub đúng lớp test. |
 | 2026-12-05 | PDF `FAILED` ở `PARSING_PAGES` trên PostgreSQL | ORM gửi giá trị cho cột sinh tự động `content_tsv`. | M1 chỉ insert cột ghi được; retry cả hai PDF đạt `READY`, có FTS/embedding và truy vấn từ UI. |
+| 2026-12-05 | Quiz 1 không có câu trong Exam DNA mock | Mock không nhận nhãn `Problem`. | Sửa nhận diện, xác minh 9 câu/đúng trang; không gán trọng số nếu không khớp concept. |
+| 2026-12-05 | Hai worker có thể cùng gọi phân loại tên PDF mơ hồ | Khóa theo hash là cục bộ; ràng buộc DB chỉ bảo vệ việc ghi tài liệu. | Probe PostgreSQL xác nhận một ID/object/lượt parse; dùng loại tài liệu rõ để tránh phân loại không cần thiết. |
+| 2026-12-05 | Worker bị dừng giữa embedding, retry `409` sau restart | `BackgroundTasks` không tự lấy lại job; retry chỉ nhận `FAILED`. | Xác minh phục hồi có giám sát trên DB thử nghiệm và giữ nguyên chunks; chưa có tự phục hồi production. |

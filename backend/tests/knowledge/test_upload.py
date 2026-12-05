@@ -1,5 +1,6 @@
 """CP1 API checks using temporary SQLite and local file storage."""
 
+import asyncio
 import json
 from collections.abc import AsyncIterator
 from datetime import datetime, timedelta
@@ -27,6 +28,7 @@ from main import create_app
 from modules.knowledge.exam_dna import ExamDnaSchema, ExamQuestion, _mock_questions
 from modules.knowledge.graph import ConceptDraft, CourseGraphSchema, RelationDraft
 from modules.knowledge.parsing import extract_chunks
+from modules.knowledge.pipeline import process_document
 from modules.knowledge.service import KnowledgeService
 from PIL import Image
 from pymupdf.utils import insert_text, new_page
@@ -257,6 +259,36 @@ async def test_pipeline_retries_embedding_from_persisted_parsed_chunks(
         assert chunks[0].page_number == 1 and "File: slides.pdf" in chunks[0].contextual_prefix
         assert chunks[-1].page_number == 2 and "Trang ảnh" in chunks[-1].content
     assert (await live_client.post(f"{DOCUMENTS_PATH}/{document_id}/retry")).status_code == 409
+
+
+async def test_concurrent_upload_only_starts_one_pipeline(
+    live_client: AsyncClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def mock_generation(*_args: object, **kwargs: object) -> GatewayResponse:
+        if kwargs.get("max_output_tokens") == 32:
+            await asyncio.sleep(0.05)  # Let the other request overlap first-touch classification.
+        return GatewayResponse(text="", mocked=True)
+
+    generate = AsyncMock(side_effect=mock_generation)
+    process = AsyncMock(wraps=process_document)
+    monkeypatch.setattr(VertexGateway, "generate_text", generate)
+    monkeypatch.setattr("modules.knowledge.router.process_document", process)
+    data = pdf_bytes("AVL tree rotations preserve the in-order traversal of a search tree.")
+    responses = await asyncio.gather(*[
+        live_client.post(DOCUMENTS_PATH, files={"file": (name, data, "application/pdf")})
+        for name in ("doc1.pdf", "doc2.pdf")
+    ])
+    assert [response.status_code for response in responses] == [202, 202]
+    a, b = [response.json() for response in responses]
+    assert a["id"] == b["id"] and a["deduplicated"] != b["deduplicated"]
+    process.assert_awaited_once()
+    assert sum(call.kwargs.get("max_output_tokens") == 32 for call in generate.await_args_list) == 1
+    listing = await live_client.get(DOCUMENTS_PATH)
+    row, = listing.json()
+    assert row["id"] == a["id"] and row["status"] == "READY"
+    assert list((tmp_path / "uploads" / str(COURSE_DSA_ID)).iterdir()) == [
+        tmp_path / "uploads" / str(COURSE_DSA_ID) / row["id"],
+    ]
 
 
 async def test_hybrid_search_returns_vietnamese_pdf_citations(live_client: AsyncClient) -> None:

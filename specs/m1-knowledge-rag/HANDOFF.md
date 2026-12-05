@@ -18,6 +18,7 @@
 ## 2. Việc cần làm tiếp theo
 1. M2 chọn override `get_knowledge_service` bằng stub trong test cô lập, hoặc ingest PDF fixture trong test tích hợp đòi citation/RAG. Ba ca cũ không còn nhận dữ liệu stub khi M1 được auto-load; xem Checkpoints. Không cần sửa hành vi trả nguồn của M1.
 2. Chạy lại Exam DNA với Gemini khi nhóm duyệt ngân sách. Nhánh follow-up đã nhận đủ 9 câu của Quiz 1 dạng `Problem`, nhưng mock không ghép được chủ đề và không tạo hotspot. Xem [kết quả smoke](./VERIFICATION-FOLLOWUP.md).
+3. Đã kiểm tra upload trùng với hai worker PostgreSQL: một tài liệu/chạy parse, có thể hai lần phân loại nếu tên mơ hồ. Đã tái hiện job kẹt khi worker bị dừng; nếu ưu tiên tự khôi phục qua restart, thống nhất cơ chế lease/heartbeat với M0 trước khi sửa contract/schema.
 
 ## 3. Lưu ý tích hợp cho phiên sau
 - Không sửa trực tiếp các bảng Nhóm C (của M2); chỉ ghi vào `documents`, `document_chunks`, `concept_nodes`, `concept_edges`, `exam_dna_reports`.
