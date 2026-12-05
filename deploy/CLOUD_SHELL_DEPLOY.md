@@ -63,7 +63,7 @@ Chạy trực tiếp trong **Google Cloud Shell**:
 
 ```bash
 # 1. Clone repo (hoặc git pull nếu đã clone trước đó)
-git clone https://github.com/TranDinhQuy0801/GDGDevFest2026_HCMUT_Canderes.git
+git clone https://github.com/Canderes/GDGDevFest2026_HCMUT_Canderes.git
 cd GDGDevFest2026_HCMUT_Canderes
 
 # 2. Chạy Alembic migration & seed dữ liệu mẫu HCMUT lên Neon/Supabase (làm 1 lần hoặc khi đổi schema)

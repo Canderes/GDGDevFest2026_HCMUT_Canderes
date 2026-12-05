@@ -38,7 +38,7 @@ Nền tảng **M0 Core Infra** đã được thiết kế mở để **M1, M2 v�
 
 ### Bước 1: Clone repo & Mở đúng thư mục gốc
 ```bash
-git clone https://github.com/TranDinhQuy0801/GDGDevFest2026_HCMUT_Canderes.git
+git clone https://github.com/Canderes/GDGDevFest2026_HCMUT_Canderes.git
 cd GDGDevFest2026_HCMUT_Canderes
 ```
 > **QUAN TRỌNG:** Mở IDE (Antigravity / Cursor / VS Code) ở **đúng thư mục gốc `GDGDevFest2026_HCMUT_Canderes`** để AI Agent tự động nạp `AGENTS.md`, `.agents/rules/` và `.agents/skills/`.
